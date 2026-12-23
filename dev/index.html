@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ورد اللغة</title>
+<meta name="claude:search" content="تطبيق لحفظ نصوص وجمل بالإنجليزية أو الفرنسية وفق جدول أسبوعي، مع نطق صوتي وتنبيهات وحصيلة واختبار.">
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#132a2c;--a:#0d6b63;--w:#a8321f;--l:#cddbd8;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1d1f;--card:#172a2d;--ink:#e6f0ee;--a:#5cc7b8;--w:#ff9a85;--l:#2d474a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1d1f;--card:#172a2d;--ink:#e6f0ee;--a:#5cc7b8;--w:#ff9a85;--l:#2d474a;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Alexandria,sans-serif}
+main{max-width:600px;margin:auto;padding:16px}
+button,a.b{font:inherit;border:1px solid var(--a);background:none;color:var(--a);border-radius:8px;padding:6px 12px;margin:4px 0 0 6px;cursor:pointer;text-decoration:none;display:inline-block}
+button.on{background:var(--a);color:var(--card)}
+section{background:var(--card);border-inline-start:4px solid var(--l);padding:10px 14px;margin:10px 0}
+section.done{border-color:var(--a)}section.late{border-color:var(--w)}
+.f{direction:ltr;text-align:left}.w{color:var(--w);font-weight:700}
+h1{margin:0;color:var(--a)}h3{margin:0;font-size:1rem}
+main{padding-bottom:90px}
+header{display:flex;justify-content:space-between;align-items:center}
+section{border:1px solid var(--l);border-inline-start-width:5px;border-radius:14px;padding:14px 16px;margin:14px 0}
+section.done{border-color:var(--a)}section.late{border-color:var(--w)}
+button,a.b{border-radius:99px;padding:7px 16px}
+.f{font-size:1.1rem}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;justify-content:center;background:var(--card);border-top:1px solid var(--l);padding:8px 4px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{border:0;margin:0;flex:1;max-width:140px;padding:8px 2px}
+.week,.stats{display:flex;gap:6px;margin:12px 0;text-align:center}
+.week div,.stats div{flex:1;background:var(--card);border-radius:12px;padding:6px 0}
+.week div{font-size:.75rem}.week b{display:block;font-size:1.1rem}
+.week .now{background:var(--a);color:var(--card)}
+.stats b{display:block;font-size:1.8rem;color:var(--a)}
+progress{accent-color:var(--a)}
+textarea{background:var(--bg);color:var(--ink);border:1px solid var(--l);border-radius:10px;padding:8px}
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<style>#authGate{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}#authGate .panel{width:100%;max-width:420px;background:var(--card);border:1px solid var(--l);border-radius:18px;padding:22px;box-sizing:border-box}#authGate input{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:12px;border:1px solid var(--l);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;direction:ltr}#authGate button{width:100%;margin:6px 0;padding:10px}#authMsg{font-size:14px;color:var(--w)}</style></head><body><main id="m"></main>
+<div id="authGate"><div class="panel"><h1>ورد اللغة</h1><p>سجّل الدخول أو أنشئ حساباً للمتابعة.</p><input id="authEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني"><input id="authPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور"><button id="signIn">تسجيل الدخول</button><button id="signUp">إنشاء حساب جديد</button><button id="googleSignIn">المتابعة باستخدام Google</button><button id="reset">نسيت كلمة المرور</button><p id="authMsg"></p></div></div>
+<script>
+const sb=window.supabase&&window.supabase.createClient("https://locagmwngxwiyetcrdmx.supabase.co","sb_publishable_BcMNxGhvMp4K_-wPfKqFxw_rsBz_0-L");
+const $=id=>document.getElementById(id),names=["الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","الأحد"];
+const kinds={text:"نص للحفظ",sentence:"جمل للحفظ",grammar:"قاعدة",listening:"استماع"};
+let user=null,lang=null,rows=[],done={},start=0,tab="plan",note="",q=null,seq=0;
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const key=n=>`wirdDev:${user.id}:${n}`;
+const dayNum=s=>Math.floor(Date.parse(s+"T00:00:00Z")/864e5);
+const todayStr=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const esc=t=>String(t??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const btn=(a,t,on)=>`<button class="${on?"on":""}" data-a="${esc(a)}">${t}</button>`;
+const ok=r=>{if(r.error)throw r.error;return r.data};
+async function flush(){if(!user)return;const k=key("pending"),p=get(k,{}),list=Object.values(p);if(!list.length)return;
+ok(await sb.from("user_content_progress").upsert(list,{onConflict:"user_id,content_id"}));
+const now=get(k,{});list.forEach(x=>{if(now[x.content_id]?.updated_at==x.updated_at)delete now[x.content_id]});put(k,now)}
+async function load(){const my=++seq,l=lang;if(!l)return render();note="جارٍ التحميل…";rows=[];done={};render();
+try{await flush();
+let u=ok(await sb.from("user_languages").select("started_at").eq("user_id",user.id).eq("language_code",l).maybeSingle());
+if(!u)u=ok(await sb.from("user_languages").upsert({user_id:user.id,language_code:l,started_at:todayStr()},{onConflict:"user_id,language_code"}).select("started_at").single());
+const c=ok(await sb.from("learning_content").select("*").eq("language_code",l).eq("level","A1").eq("is_published",true).order("week_number").order("day_of_week").order("sort_order"));
+const p=ok(await sb.from("user_content_progress").select("content_id,status").eq("user_id",user.id));
+if(my!=seq)return;const d={};p.forEach(x=>d[x.content_id]=x.status=="completed");
+put(key(l),{rows:c,done:d,start:u.started_at});note=""}
+catch(e){if(my!=seq)return;note="تعذر الاتصال. تظهر آخر نسخة محفوظة على هذا الجهاز."}
+const s=get(key(l),null);if(s){rows=s.rows;done=s.done;start=dayNum(s.start||todayStr())}else if(note)note="تعذر التحميل. تأكد من الإنترنت ثم أعد المحاولة.";
+Object.values(get(key("pending"),{})).forEach(x=>done[x.content_id]=x.status=="completed");render()}
+function tasks(){const g={},mon=start-(start+3)%7;rows.forEach(r=>{const k=[r.week_number,r.day_of_week,r.content_type].join("-");
+(g[k]??={k,w:r.week_number,type:r.content_type,day:r.day_of_week,at:mon+(r.week_number-1)*7+r.day_of_week-1,rows:[]}).rows.push(r)});
+const all=Object.values(g).sort((a,b)=>a.at-b.at);
+all.forEach(t=>{t.done=t.rows.every(r=>done[r.id]);t.due=t.at+(t.type=="text"?(t.day==6?2:t.day==3?3:2):1)});return all}
+const speakBtn=t=>btn("say:"+t,"🔊 استمع");
+const line=r=>`<p class="f" dir="ltr">${esc(r.body)}</p>${speakBtn(r.body)}<p>${esc(r.translation)}</p>`;
+function plan(){const all=tasks(),now=dayNum(todayStr()),week=Math.floor((now-(start-(start+3)%7))/7)+1;
+const late=all.filter(t=>!t.done&&now>=t.due&&t.due>start),n=k=>all.filter(t=>t.type==k).flatMap(t=>t.rows).filter(r=>done[r.id]).length;
+let h=`<div class="stats"><div><b>${n("text")}</b>نصوص</div><div><b>${n("sentence")}</b>جمل</div></div><p>الأسبوع ${week}</p>`;
+if(late.length)h+=`<section class="late">لديك ${late.length} من المهام للتعويض. ابدأ بواحدة، وكل خطوة تُحسب.</section>`;
+let locked=false;const show=all.filter(t=>t.w==week||!t.done&&t.w<week);
+if(rows.length&&!show.length)h+="<section>دروس هذا الأسبوع لم تُضف بعد.</section>";
+show.forEach(t=>{const lock=t.type=="text"&&locked;if(t.type=="text"&&!t.done)locked=true;
+h+=`<section class="${t.done?"done":late.includes(t)?"late":""}"><h3>${kinds[t.type]}، ${names[t.day-1]}</h3>`;
+if(lock)h+="احفظ النص السابق أولاً";else if(t.at>now)h+="لم يحن موعده";else h+=t.rows.map(line).join("")+btn("tick:"+t.k,t.done?"✓ أنجزت":"أنهيت",t.done);h+="</section>"});return h}
+function review(){const pool=rows.filter(r=>done[r.id]);if(!pool.length)return"<section>أنجز درساً أولاً ثم عد للمراجعة.</section>";
+if(!q||!pool.includes(q.r))q={r:pool[Math.random()*pool.length|0]};
+return`<section><p>قلها بلغة التعلم من حفظك:</p><p>${esc(q.r.translation)}</p>${q.show?line(q.r):btn("show","أظهر الإجابة")}${btn("next","التالي")}</section>`}
+function render(){const m=$("m");if(!user){m.innerHTML="";return}
+if(!lang){m.innerHTML=`<h1>ورد اللغة</h1><p>ماذا تريد أن تتعلم؟</p>${btn("lang:en","الإنجليزية")}${btn("lang:fr","الفرنسية")}`;return}
+const waiting=Object.keys(get(key("pending"),{})).length;
+m.innerHTML=`<header><h1>ورد اللغة</h1>${btn("lang:"+(lang=="en"?"fr":"en"),lang=="en"?"الإنجليزية ⇄":"الفرنسية ⇄")}</header><p>نسخة التطوير</p>${note?`<p class="w">${note}</p>${btn("retry","إعادة المحاولة")}`:""}${waiting?`<p class="w">${waiting} تغيير بانتظار المزامنة</p>`:""}
+${tab=="plan"?plan():tab=="review"?review():`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section>`}
+<nav>${[["plan","جدولي"],["review","المراجعة"],["me","حسابي"]].map(x=>btn("tab:"+x[0],x[1],tab==x[0])).join("")}</nav>`}
+async function tick(k){const t=tasks().find(t=>t.k==k),v=!t.done,at=new Date().toISOString(),p=get(key("pending"),{});
+t.rows.forEach(r=>{done[r.id]=v;p[r.id]={user_id:user.id,content_id:r.id,status:v?"completed":"not_started",completed_at:v?at:null,updated_at:at}});
+put(key("pending"),p);const s=get(key(lang),null);if(s){s.done=done;put(key(lang),s)}render();
+try{await flush();note=""}catch(e){note="حُفظ على الجهاز وسيُزامن عند عودة الاتصال."}render()}
+document.onclick=async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,i=a.indexOf(":"),c=i<0?a:a.slice(0,i),v=a.slice(i+1);
+if(c=="say"){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(v);u.lang=lang=="en"?"en-GB":"fr-FR";u.rate=.8;return speechSynthesis.speak(u)}
+if(c=="tick")return tick(v);
+if(c=="lang"){lang=v;put(key("lang"),v);q=null;return load()}
+if(c=="retry")return load();
+if(c=="out"){try{await flush()}catch(e){}await sb.auth.signOut({scope:"local"});return}
+if(c=="theme"){const r=document.documentElement,dark=(r.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"))=="dark";r.dataset.theme=dark?"light":"dark";put("wirdDev:theme",r.dataset.theme)}
+if(c=="tab")tab=v;if(c=="show")q.show=true;if(c=="next")q=null;render()};
+const msg=t=>$("authMsg").textContent=t,here=location.origin+location.pathname;
+function session(s){const u=s?.user||null;$("authGate").style.display=u?"none":"flex";if(u?.id==user?.id)return;seq++;user=u;rows=[];done={};tab="plan";q=null;note="";lang=u?get(key("lang"),null):null;u?load():render()}
+async function auth(f){msg("جارٍ التنفيذ…");try{msg(await f())}catch(e){msg("تعذر إكمال العملية: "+e.message)}}
+const creds=()=>({email:$("authEmail").value.trim(),password:$("authPassword").value});
+const theme=get("wirdDev:theme",null);if(theme)document.documentElement.dataset.theme=theme;
+if(!sb)msg("تعذر تحميل خدمة الدخول. تأكد من الإنترنت ثم حدّث الصفحة.");else{
+$("signIn").onclick=()=>auth(async()=>{ok(await sb.auth.signInWithPassword(creds()));return""});
+$("signUp").onclick=()=>auth(async()=>{ok(await sb.auth.signUp({...creds(),options:{emailRedirectTo:here}}));return"تحقق من بريدك الإلكتروني لتأكيد الحساب."});
+$("googleSignIn").onclick=()=>auth(async()=>{ok(await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:here}}));return""});
+$("reset").onclick=()=>auth(async()=>{ok(await sb.auth.resetPasswordForEmail(creds().email,{redirectTo:here}));return"أرسلنا رابط الاستعادة إلى بريدك."});
+sb.auth.onAuthStateChange((ev,s)=>setTimeout(async()=>{session(s);if(ev=="PASSWORD_RECOVERY"){const p=prompt("اكتب كلمة المرور الجديدة");if(p){const r=await sb.auth.updateUser({password:p});alert(r.error?r.error.message:"تم تغيير كلمة المرور")}}},0));
+addEventListener("online",()=>user&&load())}
+</script></body></html>
