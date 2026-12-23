@@ -66,14 +66,16 @@ function tasks(){const g={},mon=start-(start+3)%7;rows.forEach(r=>{const k=[r.we
 const all=Object.values(g).sort((a,b)=>a.at-b.at);
 all.forEach(t=>{t.done=t.rows.every(r=>done[r.id]);t.due=t.at+(t.type=="text"?(t.day==6?2:t.day==3?3:2):1)});return all}
 const code=()=>lang=="en"?"en":"fr";
-function voices(){const good=/premium|enhanced|natural|siri|google|samantha|daniel|karen|thomas|am[ée]lie|audrey/i,bad=/albert|bad news|bahh|bells|boing|bubbles|cellos|whisper|zarvox|trinoids|jester|organ|superstar|wobble|good news|fred|junior|ralph|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i;
+let allVoices=[],waiting=0;
+function retryVoices(n){clearTimeout(waiting);if(n>0)waiting=setTimeout(()=>voices().length?tab=="me"&&render():retryVoices(n-1),500)}
+function voices(){const now=speechSynthesis.getVoices();if(now.length)allVoices=now;const seen=new Set;const good=/premium|enhanced|natural|siri|google|samantha|daniel|karen|thomas|am[ée]lie|audrey/i,bad=/albert|bad news|bahh|bells|boing|bubbles|cellos|whisper|zarvox|trinoids|jester|organ|superstar|wobble|good news|fred|junior|ralph|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i;
 const score=v=>(/premium|enhanced|natural/i.test(v.name+v.voiceURI)?4:0)+(good.test(v.name)?2:0)+(/en-(GB|US)|fr-FR/.test(v.lang)?1:0);
-return speechSynthesis.getVoices().filter(v=>v.lang.startsWith(code())&&!bad.test(v.name)).sort((a,b)=>score(b)-score(a))}
+return allVoices.filter(v=>v.lang.startsWith(code())&&!bad.test(v.name)&&!/speech\.synthesis|eloquence/i.test(v.voiceURI)).sort((a,b)=>score(b)-score(a)).filter(v=>!seen.has(v.name+v.lang)&&seen.add(v.name+v.lang))}
 function say(text){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text),list=voices(),v=list.find(x=>x.voiceURI==get("wirdDev:voice:"+code(),""))||list[0];
 u.lang=v?v.lang:lang=="en"?"en-GB":"fr-FR";if(v)u.voice=v;u.rate=get("wirdDev:rate",.9);speechSynthesis.speak(u)}
-const voicePanel=()=>{const list=voices(),cur=get("wirdDev:voice:"+code(),list[0]?.voiceURI),rate=get("wirdDev:rate",.9);
-return`<section><h3>سرعة الصوت</h3>${btn("rate:0.7","بطيء",rate==.7)}${btn("rate:0.9","عادي",rate==.9)}<h3>اختر الصوت الأوضح</h3>${list.map(v=>btn("voice:"+v.voiceURI,esc(v.name)+" "+v.lang,v.voiceURI==cur)).join("")||"<p>لا توجد أصوات متاحة.</p>"}</section>`};
-speechSynthesis.getVoices();
+const voicePanel=()=>{const list=voices();if(!list.length)retryVoices(10);const cur=get("wirdDev:voice:"+code(),list[0]?.voiceURI),rate=get("wirdDev:rate",.9);
+return`<section><h3>سرعة الصوت</h3>${btn("rate:0.7","بطيء",rate==.7)}${btn("rate:0.9","عادي",rate==.9)}<h3>اختر الصوت الأوضح</h3>${list.map(v=>btn("voice:"+v.voiceURI,esc(v.name)+" "+v.lang,v.voiceURI==cur)).join("")||"<p>جارٍ تحميل الأصوات…</p>"}</section>`};
+speechSynthesis.onvoiceschanged=()=>{if(voices().length&&user&&tab=="me")render()};voices();
 const speakBtn=t=>btn("say:"+t,"🔊 استمع");
 const line=r=>`<p class="f" dir="ltr">${esc(r.body)}</p>${speakBtn(r.body)}<p>${esc(r.translation)}</p>`;
 function plan(){const all=tasks(),now=dayNum(todayStr()),week=Math.floor((now-(start-(start+3)%7))/7)+1;
