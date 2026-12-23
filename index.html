@@ -31,7 +31,24 @@ nav button{border:0;margin:0;flex:1;max-width:140px;padding:8px 2px}
 .stats b{display:block;font-size:1.8rem;color:var(--a)}
 progress{accent-color:var(--a)}
 textarea{background:var(--bg);color:var(--ink);border:1px solid var(--l);border-radius:10px;padding:8px}
-</style></head><body><main id="m"></main><script>
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>#authGate{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}#authGate .panel{width:100%;max-width:420px;background:var(--card);border:1px solid var(--l);border-radius:18px;padding:22px;box-sizing:border-box}#authGate input{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:12px;border:1px solid var(--l);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;direction:ltr}#authGate button{width:100%;margin:6px 0;padding:10px}#authMsg{font-size:14px;color:var(--w)}</style></head><body><main id="m"></main>
+<div id="authGate"><div class="panel"><h1>ورد اللغة</h1><p>سجّل الدخول أو أنشئ حساباً للمتابعة.</p><input id="authEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني"><input id="authPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور"><button id="signIn">تسجيل الدخول</button><button id="signUp">إنشاء حساب جديد</button><button id="googleSignIn">المتابعة باستخدام Google</button><p id="authMsg"></p></div></div>
+<script>
+
+const SUPABASE_URL="https://locagmwngxwiyetcrdmx.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_BcMNxGhvMp4K_-wPfKqFxw_rsBz_0-L";
+const supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const authGate=document.getElementById("authGate"),authMsg=document.getElementById("authMsg");
+function authShow(session){authGate.style.display=session?"none":"flex";}
+async function authAction(kind){authMsg.textContent="جارٍ التنفيذ…";const email=document.getElementById("authEmail").value.trim(),password=document.getElementById("authPassword").value;
+try{let result;if(kind==="signup")result=await supabaseClient.auth.signUp({email,password});else result=await supabaseClient.auth.signInWithPassword({email,password});if(result.error)throw result.error;authMsg.textContent=kind==="signup"?"تحقق من بريدك الإلكتروني لتأكيد الحساب.":"تم تسجيل الدخول.";if(result.data.session)authShow(result.data.session);}catch(e){authMsg.textContent=e.message||"تعذر إكمال العملية."}}
+document.getElementById("signIn").onclick=()=>authAction("signin");
+document.getElementById("signUp").onclick=()=>authAction("signup");
+document.getElementById("googleSignIn").onclick=async()=>{authMsg.textContent="جارٍ الانتقال إلى Google…";const {error}=await supabaseClient.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+window.location.pathname}});if(error)authMsg.textContent=error.message;};
+supabaseClient.auth.getSession().then(({data})=>authShow(data.session));
+supabaseClient.auth.onAuthStateChange((_event,session)=>authShow(session));
+
 const C={en:{v:"en-GB",t:[
 ["My name is Sara. I live in a small city. I am a student. Every morning I drink tea and go to school.","اسمي سارة. أسكن في مدينة صغيرة. أنا طالبة. كل صباح أشرب الشاي وأذهب إلى المدرسة."],
 ["My family is big. My father works in a shop. My mother is a teacher. We eat dinner together at night.","عائلتي كبيرة. أبي يعمل في دكان. أمي معلمة. نتعشى معاً في الليل."],
