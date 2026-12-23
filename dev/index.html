@@ -65,6 +65,15 @@ function tasks(){const g={},mon=start-(start+3)%7;rows.forEach(r=>{const k=[r.we
 (g[k]??={k,w:r.week_number,type:r.content_type,day:r.day_of_week,at:mon+(r.week_number-1)*7+r.day_of_week-1,rows:[]}).rows.push(r)});
 const all=Object.values(g).sort((a,b)=>a.at-b.at);
 all.forEach(t=>{t.done=t.rows.every(r=>done[r.id]);t.due=t.at+(t.type=="text"?(t.day==6?2:t.day==3?3:2):1)});return all}
+const code=()=>lang=="en"?"en":"fr";
+function voices(){const good=/premium|enhanced|natural|siri|google|samantha|daniel|karen|thomas|am[ée]lie|audrey/i,bad=/albert|bad news|bahh|bells|boing|bubbles|cellos|whisper|zarvox|trinoids|jester|organ|superstar|wobble|good news|fred|junior|ralph|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i;
+const score=v=>(/premium|enhanced|natural/i.test(v.name+v.voiceURI)?4:0)+(good.test(v.name)?2:0)+(/en-(GB|US)|fr-FR/.test(v.lang)?1:0);
+return speechSynthesis.getVoices().filter(v=>v.lang.startsWith(code())&&!bad.test(v.name)).sort((a,b)=>score(b)-score(a))}
+function say(text){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text),list=voices(),v=list.find(x=>x.voiceURI==get("wirdDev:voice:"+code(),""))||list[0];
+u.lang=v?v.lang:lang=="en"?"en-GB":"fr-FR";if(v)u.voice=v;u.rate=get("wirdDev:rate",.9);speechSynthesis.speak(u)}
+const voicePanel=()=>{const list=voices(),cur=get("wirdDev:voice:"+code(),list[0]?.voiceURI),rate=get("wirdDev:rate",.9);
+return`<section><h3>سرعة الصوت</h3>${btn("rate:0.7","بطيء",rate==.7)}${btn("rate:0.9","عادي",rate==.9)}<h3>اختر الصوت الأوضح</h3>${list.map(v=>btn("voice:"+v.voiceURI,esc(v.name)+" "+v.lang,v.voiceURI==cur)).join("")||"<p>لا توجد أصوات متاحة.</p>"}</section>`};
+speechSynthesis.getVoices();
 const speakBtn=t=>btn("say:"+t,"🔊 استمع");
 const line=r=>`<p class="f" dir="ltr">${esc(r.body)}</p>${speakBtn(r.body)}<p>${esc(r.translation)}</p>`;
 function plan(){const all=tasks(),now=dayNum(todayStr()),week=Math.floor((now-(start-(start+3)%7))/7)+1;
@@ -83,14 +92,15 @@ function render(){const m=$("m");if(!user){m.innerHTML="";return}
 if(!lang){m.innerHTML=`<h1>ورد اللغة</h1><p>ماذا تريد أن تتعلم؟</p>${btn("lang:en","الإنجليزية")}${btn("lang:fr","الفرنسية")}`;return}
 const waiting=Object.keys(get(key("pending"),{})).length;
 m.innerHTML=`<header><h1>ورد اللغة</h1>${btn("lang:"+(lang=="en"?"fr":"en"),lang=="en"?"الإنجليزية ⇄":"الفرنسية ⇄")}</header><p>نسخة التطوير</p>${note?`<p class="w">${note}</p>${btn("retry","إعادة المحاولة")}`:""}${waiting?`<p class="w">${waiting} تغيير بانتظار المزامنة</p>`:""}
-${tab=="plan"?plan():tab=="review"?review():`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section>`}
+${tab=="plan"?plan():tab=="review"?review():`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section>${voicePanel()}`}
 <nav>${[["plan","جدولي"],["review","المراجعة"],["me","حسابي"]].map(x=>btn("tab:"+x[0],x[1],tab==x[0])).join("")}</nav>`}
 async function tick(k){const t=tasks().find(t=>t.k==k),v=!t.done,at=new Date().toISOString(),p=get(key("pending"),{});
 t.rows.forEach(r=>{done[r.id]=v;p[r.id]={user_id:user.id,content_id:r.id,status:v?"completed":"not_started",completed_at:v?at:null,updated_at:at}});
 put(key("pending"),p);const s=get(key(lang),null);if(s){s.done=done;put(key(lang),s)}render();
 try{await flush();note=""}catch(e){note="حُفظ على الجهاز وسيُزامن عند عودة الاتصال."}render()}
 document.onclick=async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,i=a.indexOf(":"),c=i<0?a:a.slice(0,i),v=a.slice(i+1);
-if(c=="say"){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(v);u.lang=lang=="en"?"en-GB":"fr-FR";u.rate=.8;return speechSynthesis.speak(u)}
+if(c=="say")return say(v);
+if(c=="voice"||c=="rate"){put(c=="rate"?"wirdDev:rate":"wirdDev:voice:"+code(),c=="rate"?+v:v);say(lang=="en"?"Hello, how are you today?":"Bonjour, comment allez-vous ?");return render()}
 if(c=="tick")return tick(v);
 if(c=="lang"){lang=v;put(key("lang"),v);q=null;return load()}
 if(c=="retry")return load();
