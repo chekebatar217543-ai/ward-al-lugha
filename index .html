@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ورد اللغة</title>
+<meta name="description" content="ورد اللغة: برنامج أسبوعي لتعلم الإنجليزية والفرنسية وحفظ النصوص والجمل.">
+<link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#132a2c;--a:#0d6b63;--w:#a8321f;--l:#cddbd8;color-scheme:light;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1d1f;--card:#172a2d;--ink:#e6f0ee;--a:#5cc7b8;--w:#ff9a85;--l:#2d474a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1d1f;--card:#172a2d;--ink:#e6f0ee;--a:#5cc7b8;--w:#ff9a85;--l:#2d474a;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 Alexandria,sans-serif}
+main{max-width:600px;margin:auto;padding:16px}
+button,a.b{font:inherit;border:1px solid var(--a);background:none;color:var(--a);border-radius:8px;padding:6px 12px;margin:4px 0 0 6px;cursor:pointer;text-decoration:none;display:inline-block}
+button.on{background:var(--a);color:var(--card)}
+section{background:var(--card);border-inline-start:4px solid var(--l);padding:10px 14px;margin:10px 0}
+section.done{border-color:var(--a)}section.late{border-color:var(--w)}
+.f{direction:ltr;text-align:left}.w{color:var(--w);font-weight:700}
+h1{margin:0;color:var(--a)}h3{margin:0;font-size:1rem}
+main{padding-bottom:90px}
+header{display:flex;justify-content:space-between;align-items:center}
+section{border:1px solid var(--l);border-inline-start-width:5px;border-radius:14px;padding:14px 16px;margin:14px 0}
+section.done{border-color:var(--a)}section.late{border-color:var(--w)}
+button,a.b{border-radius:99px;padding:7px 16px}
+.f{font-size:1.1rem}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;justify-content:center;background:var(--card);border-top:1px solid var(--l);padding:8px 4px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{border:0;margin:0;flex:1;max-width:140px;padding:8px 2px}
+.week,.stats{display:flex;gap:6px;margin:12px 0;text-align:center}
+.week div,.stats div{flex:1;background:var(--card);border-radius:12px;padding:6px 0}
+.week div{font-size:.75rem}.week b{display:block;font-size:1.1rem}
+.week .now{background:var(--a);color:var(--card)}
+.stats b{display:block;font-size:1.8rem;color:var(--a)}
+progress{accent-color:var(--a)}
+textarea{background:var(--bg);color:var(--ink);border:1px solid var(--l);border-radius:10px;padding:8px}
+</style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>#authGate{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}#authGate .panel{width:100%;max-width:420px;background:var(--card);border:1px solid var(--l);border-radius:18px;padding:22px;box-sizing:border-box}#authGate input{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:12px;border:1px solid var(--l);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;direction:ltr}#authGate button{width:100%;margin:6px 0;padding:10px}#authMsg{font-size:14px;color:var(--w)}</style></head><body><main id="m"></main>
+<div id="authGate"><div class="panel"><h1>ورد اللغة</h1><p>سجّل الدخول أو أنشئ حساباً للمتابعة.</p><input id="authEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني"><input id="authPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور"><button id="signIn">تسجيل الدخول</button><button id="signUp">إنشاء حساب جديد</button><button id="googleSignIn">المتابعة باستخدام Google</button><p id="authMsg"></p></div></div>
+<script>
+
+const SUPABASE_URL="https://locagmwngxwiyetcrdmx.supabase.co";
+const SUPABASE_ANON_KEY="sb_publishable_BcMNxGhvMp4K_-wPfKqFxw_rsBz_0-L";
+const supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const authGate=document.getElementById("authGate"),authMsg=document.getElementById("authMsg");
+function authShow(session){authGate.style.display=session?"none":"flex";}
+async function authAction(kind){authMsg.textContent="جارٍ التنفيذ…";const email=document.getElementById("authEmail").value.trim(),password=document.getElementById("authPassword").value;
+try{let result;if(kind==="signup")result=await supabaseClient.auth.signUp({email,password});else result=await supabaseClient.auth.signInWithPassword({email,password});if(result.error)throw result.error;authMsg.textContent=kind==="signup"?"تحقق من بريدك الإلكتروني لتأكيد الحساب.":"تم تسجيل الدخول.";if(result.data.session)authShow(result.data.session);}catch(e){authMsg.textContent=e.message||"تعذر إكمال العملية."}}
+document.getElementById("signIn").onclick=()=>authAction("signin");
+document.getElementById("signUp").onclick=()=>authAction("signup");
+document.getElementById("googleSignIn").onclick=async()=>{authMsg.textContent="جارٍ الانتقال إلى Google…";const {error}=await supabaseClient.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin+window.location.pathname}});if(error)authMsg.textContent=error.message;};
+supabaseClient.auth.getSession().then(({data})=>authShow(data.session));
+supabaseClient.auth.onAuthStateChange((_event,session)=>authShow(session));
+
+const C={en:{v:"en-GB",t:[
+["My name is Sara. I live in a small city. I am a student. Every morning I drink tea and go to school.","اسمي سارة. أسكن في مدينة صغيرة. أنا طالبة. كل صباح أشرب الشاي وأذهب إلى المدرسة."],
+["My family is big. My father works in a shop. My mother is a teacher. We eat dinner together at night.","عائلتي كبيرة. أبي يعمل في دكان. أمي معلمة. نتعشى معاً في الليل."],
+["On Friday I visit my friends. We talk and we laugh. Then I go home and read a book before I sleep.","يوم الجمعة أزور أصدقائي. نتحدث ونضحك. ثم أعود إلى البيت وأقرأ كتاباً قبل النوم."]],
+s:`I wake up early.|أستيقظ باكراً
+This is my house.|هذا بيتي
+I need some water.|أحتاج بعض الماء
+Can you help me?|هل يمكنك مساعدتي؟
+I like my work.|أحب عملي
+The market is near.|السوق قريب
+How much is this?|بكم هذا؟
+I am very hungry.|أنا جائع جداً
+My brother is young.|أخي صغير
+The weather is hot.|الجو حار
+I have a question.|عندي سؤال
+Please speak slowly.|تكلم ببطء من فضلك
+I do not understand.|لا أفهم
+Where is the school?|أين المدرسة؟
+We are good friends.|نحن أصدقاء جيدون
+I will call you tomorrow.|سأتصل بك غداً
+She reads every day.|هي تقرأ كل يوم
+The door is open.|الباب مفتوح
+I want to learn.|أريد أن أتعلم
+See you next week.|أراك الأسبوع القادم`,
+p:"BBC 6 Minute English",g:["ضمائر الفاعل: I, you, he, she, it, we, they","فعل الكون: I am, you are, he is","أدوات التعريف والتنكير: a, an, the","المضارع البسيط: I work, she works"],
+w:["My name is Sara. I am a student.","I drink tea every morning."]},
+fr:{v:"fr-FR",t:[
+["Je m’appelle Sara. J’habite dans une petite ville. Je suis étudiante. Chaque matin, je bois du thé et je vais à l’école.","اسمي سارة. أسكن في مدينة صغيرة. أنا طالبة. كل صباح أشرب الشاي وأذهب إلى المدرسة."],
+["Ma famille est grande. Mon père travaille dans une boutique. Ma mère est professeure. Le soir, nous dînons ensemble.","عائلتي كبيرة. أبي يعمل في دكان. أمي معلمة. في المساء نتعشى معاً."],
+["Le vendredi, je vois mes amis. Nous parlons et nous rions. Puis je rentre et je lis un livre avant de dormir.","يوم الجمعة أرى أصدقائي. نتحدث ونضحك. ثم أعود وأقرأ كتاباً قبل النوم."]],
+s:`Je me lève tôt.|أستيقظ باكراً
+C’est ma maison.|هذا بيتي
+J’ai besoin d’eau.|أحتاج الماء
+Tu peux m’aider ?|هل يمكنك مساعدتي؟
+J’aime mon travail.|أحب عملي
+Le marché est près d’ici.|السوق قريب من هنا
+C’est combien ?|بكم هذا؟
+J’ai très faim.|أنا جائع جداً
+Mon frère est jeune.|أخي صغير
+Il fait chaud.|الجو حار
+J’ai une question.|عندي سؤال
+Parlez lentement, s’il vous plaît.|تكلم ببطء من فضلك
+Je ne comprends pas.|لا أفهم
+Où est l’école ?|أين المدرسة؟
+Nous sommes de bons amis.|نحن أصدقاء جيدون
+Je t’appelle demain.|سأتصل بك غداً
+Elle lit tous les jours.|هي تقرأ كل يوم
+La porte est ouverte.|الباب مفتوح
+Je veux apprendre.|أريد أن أتعلم
+À la semaine prochaine.|إلى الأسبوع القادم`,
+p:"InnerFrench podcast",g:["ضمائر الفاعل: je, tu, il, elle, nous, vous, ils","فعلا être و avoir","المذكر والمؤنث: un, une, le, la","أفعال المجموعة الأولى: je parle, nous parlons"],
+w:["Je m’appelle Sara. Je suis étudiante.","Je bois du thé chaque matin."]}};
+let S={},tab="plan",q=null;
+try{S=JSON.parse(localStorage.getItem("wird"))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem("wird",JSON.stringify(S))}catch(e){}};
+function mine(){const l=S.l,words=document.getElementById("words").value.split(/[,،\n]/).map(x=>x.trim()).filter(Boolean).slice(0,5);S["words"+l]=words.join(", ");save();alert("ميزة إنشاء جمل مخصصة آلياً أزيلت لأنها كانت تعتمد على خدمة مدفوعة. يمكنك استخدام الجمل التعليمية الجاهزة حالياً.");render()}
+const day=()=>{const d=new Date();return Math.floor((d-d.getTimezoneOffset()*6e4)/864e5)};
+const names=["الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت","الأحد"];
+function items(){const L=C[S.l],s=L.s.split("\n").map(x=>x.split("|")),now=day(),mon=S.start-(S.start+3)%7,out=[];
+for(let w=0;w<26&&mon+w*7<=now;w++){const c=w?null:{t:L.t,s},b=mon+w*7,add=(k,o,due,title,rows)=>out.push({id:S.l+w+k,k:k[0],at:b+o,due:b+due,title:`${title}، ${names[o]}`,rows,w});
+[[0,2],[2,5],[5,7]].forEach(([o,d],i)=>add("t"+i,o,d,"النص "+(i+1),c?[c.t[i]]:[]));
+[1,3,4,6].forEach((o,i)=>add("s"+i,o,o+1,"خمس جمل",c?c.s.slice(i*5,i*5+5):[]));
+[1,3,6].forEach((o,i)=>add("p"+i,o,o+1,"بودكاست",[]));}
+return out.sort((a,b)=>a.at-b.at)}
+const say=t=>{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=C[S.l].v;u.rate=.8;speechSynthesis.speak(u)};
+const btn=(a,t,on)=>`<button class="${on?"on":""}" data-a="${a}">${t}</button>`;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
+const row=r=>`<p class="f" dir="ltr">${esc(r[0])} ${btn("say:"+esc(r[0]),"🔊")}</p><p>${esc(r[1])}</p>`;
+function render(){const m=document.getElementById("m");
+if(!S.l){m.innerHTML=`<h1>ورد اللغة</h1><section><h3>برنامجك الأسبوعي</h3><p>القراءة: نص للحفظ الاثنين والأربعاء والسبت، ومهلته حتى موعد النص التالي.<br>الجمل: خمس جمل الثلاثاء والخميس والجمعة والأحد، ومهلتها يوم.<br>الاستماع: بودكاست الثلاثاء والخميس والأحد.<br>ضع علامة الصح فقط حين تحفظ فعلاً.</p></section><p>ماذا تريد أن تتعلم؟</p>${btn("lang:en","الإنجليزية")}${btn("lang:fr","الفرنسية")}`;return}
+const L=C[S.l],all=items(),now=day(),done=all.filter(i=>S[i.id]),late=all.filter(i=>!S[i.id]&&now>=i.due&&i.due>S.start);
+let h=`<header><h1>ورد اللغة</h1>${btn("lang:",S.l=="en"?"الإنجليزية ⇄":"الفرنسية ⇄")}</header><nav>${[["plan","🗓️<br>جدولي"],["g","🧩<br>القواعد"],["w","✍️<br>الكتابة"],["q","🎯<br>الاختبار"]].map(x=>btn("tab:"+x[0],x[1],tab==x[0])).join("")}</nav>`;
+if(tab=="plan")h+=`<div class="week">${names.map((d,i)=>`<div class="${i==(now+3)%7?"now":""}">${d}<b>${["📖","💬🎧","📖","💬🎧","💬","📖","💬🎧"][i]}</b></div>`).join("")}</div>`;
+if(tab=="plan"){if(late.length)h+=`<section class="late w">لن تحقق شيئاً وأنت تعجز عن الالتزام بجدول بسيط. المتأخر: ${late.length}</section>`;
+const n=k=>done.filter(i=>i.k==k).length;h+=`<div class="stats"><div><b>${n("t")}</b>نصوص</div><div><b>${n("s")*5}</b>جمل</div><div><b>${n("p")}</b>بودكاست</div></div>`;
+const week=all[all.length-1].w;h+=`<section><h3>خطة 6 أشهر</h3>الأسبوع ${week+1} من 26، الشهر ${Math.min(6,(week*6/26|0)+1)}<br><progress max="26" value="${week+1}" style="width:100%"></progress></section>`;
+const my=`<div><h3>كلماتك الخاصة (اختياري)</h3><p>يمكنك تدوين كلمات تريد مراجعتها. إنشاء جمل آلية مخصصة غير متاح حالياً.</p><textarea id="words" rows="2" dir="ltr" style="width:100%;box-sizing:border-box;font:inherit" placeholder="word1, word2">${esc(S["words"+S.l]||"")}</textarea><p>حتى 5 كلمات، بينها فواصل.</p>${btn("mine","حفظ الكلمات للمراجعة")}</div>`;
+const host=all.filter(i=>i.k=="s"&&i.at<=now&&i.rows.length).pop();
+let locked=false;all.filter(i=>i.w==week||!S[i.id]&&i.due>S.start).forEach(i=>{const lock=i.k=="t"&&locked;if(i.k=="t"&&!S[i.id])locked=true;
+const open=i.at<=now&&!lock;h+=`<section class="${S[i.id]?"done":late.includes(i)?"late":""}"><h3>${i.title}</h3>`;
+if(!open)h+=lock?"احفظ النص السابق أولاً":"لم يحن موعده";else if(i.k!="p"&&!i.rows.length)h+="سيُضاف محتوى هذا الأسبوع ضمن تحديثات المكتبة التعليمية.";else{h+=i.rows.map(row).join("");
+if(i.k=="t")h+="<p>انظر إلى الترجمة لفهم المعنى، واحفظ النص كما هو.</p>";
+if(i.k=="p")h+=`<a class="b" target="_blank" href="https://www.youtube.com/results?search_query=${encodeURIComponent(L.p)}">اختر حلقة من ${L.p}</a>`;
+if(host&&i.id==host.id)h+=my;
+h+=btn("tick:"+i.id,S[i.id]?"✓ أنجزت":i.k=="p"?"أنهيت الاستماع":"نعم، حفظت",S[i.id])}h+="</section>"});if(!host)h+=`<section>${my}</section>`}
+if(tab=="g"||tab=="w"){let lock=false;L[tab].forEach((x,i)=>{const id=S.l+tab+i;h+=`<section class="${S[id]?"done":""}">`;
+if(lock)h+="أنهِ السابق أولاً";else h+=`<p dir="auto">${x}</p>${tab=="w"?"<p>اكتبه خمس مرات بيدك في ورقة.</p>":""}${btn("tick:"+id,S[id]?"✓ أنهيت":"أنهيت",S[id])}`;h+="</section>";if(!S[id])lock=true})}
+if(tab=="q"){const pool=done.filter(i=>i.k!="p").flatMap(i=>i.rows);
+if(!pool.length)h+="<section>احفظ نصاً أو جملاً أولاً ثم عد إلى الاختبار.</section>";else{if(!q||!pool.some(r=>r[0]==q.r[0]))q={r:pool[Math.random()*pool.length|0]};
+h+=`<section><p>قل هذا بلغة التعلم من حفظك:</p><p>${q.r[1]}</p>${q.show?row(q.r):btn("show","أظهر الإجابة")}${btn("next","سؤال آخر")}</section>`}}
+m.innerHTML=h}
+document.onclick=e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,i=a.indexOf(":"),c=i<0?a:a.slice(0,i),v=a.slice(i+1);
+if(c=="say")return say(v);if(c=="mine")return mine();
+if(c=="lang"){S.l=v;S.start??=day();q=null}
+if(c=="tab")tab=v;if(c=="tick")S[v]=!S[v];if(c=="show")q.show=true;if(c=="next")q=null;
+save();render()};
+render();
+</script></body></html>
