@@ -32,7 +32,8 @@ nav button{border:0;margin:0;flex:1;max-width:140px;padding:8px 2px}
 progress{accent-color:var(--a)}
 textarea{background:var(--bg);color:var(--ink);border:1px solid var(--l);border-radius:10px;padding:8px}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<style>#authGate{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}#authGate .panel{width:100%;max-width:420px;background:var(--card);border:1px solid var(--l);border-radius:18px;padding:22px;box-sizing:border-box}#authGate input{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:12px;border:1px solid var(--l);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;direction:ltr}#authGate button{width:100%;margin:6px 0;padding:10px}#authMsg{font-size:14px;color:var(--w)}</style></head><body><main id="m"></main>
+<style>#authGate{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}#authGate .panel{width:100%;max-width:420px;background:var(--card);border:1px solid var(--l);border-radius:18px;padding:22px;box-sizing:border-box}#authGate input{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:12px;border:1px solid var(--l);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;direction:ltr}#authGate button{width:100%;margin:6px 0;padding:10px}#authMsg{font-size:14px;color:var(--w)}nav button{white-space:nowrap;font-size:.85rem}
+</style></head><body><main id="m"></main>
 <div id="authGate"><div class="panel"><h1>ورد اللغة</h1><p>سجّل الدخول أو أنشئ حساباً للمتابعة.</p><input id="authEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني"><input id="authPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور"><button id="signIn">تسجيل الدخول</button><button id="signUp">إنشاء حساب جديد</button><button id="googleSignIn">المتابعة باستخدام Google</button><button id="reset">نسيت كلمة المرور</button><p id="authMsg"></p></div></div>
 <script>
 const sb=window.supabase&&window.supabase.createClient("https://locagmwngxwiyetcrdmx.supabase.co","sb_publishable_BcMNxGhvMp4K_-wPfKqFxw_rsBz_0-L");
@@ -111,11 +112,19 @@ async function grade(yes){if(!q)return;const id=q.r.id,box=yes?Math.min((rev[id]
 const row={user_id:user.id,content_id:id,box,due_on:iso(dayNum(todayStr())+[1,3,7,30,30][box]),updated_at:new Date().toISOString()};
 rev[id]=row;q=null;const k=key("revpending"),p=get(k,{});p[id]=row;put(k,p);const s=get(key(lang),null);if(s){s.rev=rev;put(key(lang),s)}render();
 try{await flush();note=""}catch(e){note="حُفظ على الجهاز وسيُزامن عند عودة الاتصال."}render()}
+let quiz=null;
+const mix=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+const sentences=()=>rows.filter(r=>r.content_type=="sentence"&&r.week_number<=curWeek());
+function startQuiz(){const all=sentences();quiz={i:0,score:0,pick:null,list:mix(all.filter(r=>done[r.id])).slice(0,10).map(r=>({r,opts:mix([r,...mix(all.filter(x=>x.body!=r.body)).slice(0,3)])}))}}
+function reviewTab(){if(!quiz)return review()+(sentences().some(r=>done[r.id])?`<section><h3>اختبار</h3><p>حتى 10 أسئلة من الجمل التي حفظتها.</p>${btn("quiz:start","ابدأ الاختبار")}</section>`:"");
+const t=quiz.list[quiz.i];if(!t)return`<section><h3>نتيجتك: ${quiz.score} من ${quiz.list.length}</h3>${btn("quiz:start","أعد الاختبار")}${btn("quiz:end","رجوع")}</section>`;
+return`<section><p>السؤال ${quiz.i+1} من ${quiz.list.length}</p><h3>${esc(t.r.translation)}</h3>${t.opts.map((o,n)=>`<p dir="ltr" class="f">${btn("quiz:"+n,esc(o.body),quiz.pick!==null&&o.id==t.r.id)}</p>`).join("")}${quiz.pick===null?"":`<p>${t.opts[quiz.pick].id==t.r.id?"إجابة صحيحة ✓":"ليست هذه. الصحيحة هي المظللة."}</p>${btn("quiz:next","التالي")}`}${btn("quiz:end","إنهاء")}</section>`}
+function quizAct(v){if(v=="start")startQuiz();else if(v=="end")quiz=null;else if(v=="next"){quiz.i++;quiz.pick=null}else if(quiz.pick===null){quiz.pick=+v;const t=quiz.list[quiz.i];if(t.opts[quiz.pick].id==t.r.id)quiz.score++}render()}
 function render(){const m=$("m");if(!user){m.innerHTML="";return}
 if(!lang){m.innerHTML=`<h1>ورد اللغة</h1><p>ماذا تريد أن تتعلم؟</p>${btn("lang:en","الإنجليزية")}${btn("lang:fr","الفرنسية")}`;return}
 const waiting=Object.keys(get(key("pending"),{})).length;
 m.innerHTML=`<header><h1>ورد اللغة</h1>${btn("lang:"+(lang=="en"?"fr":"en"),lang=="en"?"الإنجليزية ⇄":"الفرنسية ⇄")}</header>${note?`<p class="w">${note}</p>${btn("retry","إعادة المحاولة")}`:""}${waiting?`<p class="w">${waiting} تغيير بانتظار المزامنة</p>`:""}
-${tab=="plan"?plan():tab=="review"?review():tab=="grammar"||tab=="writing"?lessons(tab):`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section>${voicePanel()}`}
+${tab=="plan"?plan():tab=="review"?reviewTab():tab=="grammar"||tab=="writing"?lessons(tab):`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section>${voicePanel()}`}
 <nav>${[["plan","جدولي"],["grammar","القواعد"],["writing","الكتابة"],["review","المراجعة"+(dueList().length?` (${dueList().length})`:"")],["me","حسابي"]].map(x=>btn("tab:"+x[0],x[1],tab==x[0])).join("")}</nav>`}
 async function tick(k,one){const t=one?{rows:rows.filter(r=>r.id==k)}:tasks().find(t=>t.k==k),v=one?!done[k]:!t.done,at=new Date().toISOString(),p=get(key("pending"),{});
 t.rows.forEach(r=>{done[r.id]=v;doneAt[r.id]=v?at:null;p[r.id]={user_id:user.id,content_id:r.id,status:v?"completed":"not_started",completed_at:v?at:null,updated_at:at}});
@@ -124,14 +133,14 @@ try{await flush();note=""}catch(e){note="حُفظ على الجهاز وسيُز
 document.onclick=async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,i=a.indexOf(":"),c=i<0?a:a.slice(0,i),v=a.slice(i+1);
 if(c=="say")return say(v);
 if(c=="voice"||c=="rate"){put(c=="rate"?"wirdDev:rate":"wirdDev:voice:"+code(),c=="rate"?+v:v);say(lang=="en"?"Hello, how are you today?":"Bonjour, comment allez-vous ?");return render()}
-if(c=="grade")return grade(v=="1");if(c=="tick")return tick(v);if(c=="one")return tick(v,true);
+if(c=="quiz")return quizAct(v);if(c=="lang")quiz=null;if(c=="grade")return grade(v=="1");if(c=="tick")return tick(v);if(c=="one")return tick(v,true);
 if(c=="lang"){lang=v;put(key("lang"),v);q=null;return load()}
 if(c=="retry")return load();
 if(c=="out"){try{await flush()}catch(e){}await sb.auth.signOut({scope:"local"});return}
 if(c=="theme"){const r=document.documentElement,dark=(r.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"))=="dark";r.dataset.theme=dark?"light":"dark";put("wirdDev:theme",r.dataset.theme)}
 if(c=="tab")tab=v;if(c=="show")q.show=true;if(c=="next")q=null;render()};
 const msg=t=>$("authMsg").textContent=t,here=location.origin+location.pathname;
-function session(s){const u=s?.user||null;$("authGate").style.display=u?"none":"flex";if(u?.id==user?.id)return;seq++;user=u;rows=[];done={};rev={};doneAt={};tab="plan";q=null;note="";lang=u?get(key("lang"),null):null;u?load():render()}
+function session(s){const u=s?.user||null;$("authGate").style.display=u?"none":"flex";if(u?.id==user?.id)return;seq++;user=u;rows=[];done={};rev={};doneAt={};quiz=null;tab="plan";q=null;note="";lang=u?get(key("lang"),null):null;u?load():render()}
 async function auth(f){msg("جارٍ التنفيذ…");try{msg(await f())}catch(e){msg("تعذر إكمال العملية: "+e.message)}}
 const creds=()=>({email:$("authEmail").value.trim(),password:$("authPassword").value});
 const theme=get("wirdDev:theme",null);if(theme)document.documentElement.dataset.theme=theme;
