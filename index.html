@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="ورد اللغة"><meta name="theme-color" content="#0f1d1f">
 <title>ورد اللغة</title>
 <meta name="claude:search" content="تطبيق لحفظ نصوص وجمل بالإنجليزية أو الفرنسية وفق جدول أسبوعي، مع نطق صوتي وتنبيهات وحصيلة واختبار.">
 <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;700&display=swap" rel="stylesheet">
@@ -151,4 +152,5 @@ $("googleSignIn").onclick=()=>auth(async()=>{ok(await sb.auth.signInWithOAuth({p
 $("reset").onclick=()=>auth(async()=>{ok(await sb.auth.resetPasswordForEmail(creds().email,{redirectTo:here}));return"أرسلنا رابط الاستعادة إلى بريدك."});
 sb.auth.onAuthStateChange((ev,s)=>setTimeout(async()=>{session(s);if(ev=="PASSWORD_RECOVERY"){const p=prompt("اكتب كلمة المرور الجديدة");if(p){const r=await sb.auth.updateUser({password:p});alert(r.error?r.error.message:"تم تغيير كلمة المرور")}}},0));
 addEventListener("online",()=>user&&load())}
+if(typeof navigator!="undefined"&&"serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script></body></html>
