@@ -47,7 +47,13 @@ const todayStr=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6
 const esc=t=>String(t??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const btn=(a,t,on)=>`<button class="${on?"on":""}" data-a="${esc(a)}">${t}</button>`;
 const ok=r=>{if(r.error)throw r.error;return r.data};
-async function flush(){if(!user)return;const k=key("pending"),p=get(k,{}),list=Object.values(p);if(!list.length)return;
+let rev={},doneAt={};
+const iso=n=>new Date(n*864e5).toISOString().slice(0,10);
+const localDay=t=>{const d=new Date(t);return Math.floor((d-d.getTimezoneOffset()*6e4)/864e5)};
+async function flush(){await flushProgress();if(!user)return;const k=key("revpending"),list=Object.values(get(k,{}));if(!list.length)return;
+ok(await sb.from("review_state").upsert(list,{onConflict:"user_id,content_id"}));
+const now=get(k,{});list.forEach(x=>{if(now[x.content_id]?.updated_at==x.updated_at)delete now[x.content_id]});put(k,now)}
+async function flushProgress(){if(!user)return;const k=key("pending"),p=get(k,{}),list=Object.values(p);if(!list.length)return;
 ok(await sb.from("user_content_progress").upsert(list,{onConflict:"user_id,content_id"}));
 const now=get(k,{});list.forEach(x=>{if(now[x.content_id]?.updated_at==x.updated_at)delete now[x.content_id]});put(k,now)}
 async function load(){const my=++seq,l=lang;if(!l)return render();note="جارٍ التحميل…";rows=[];done={};render();
@@ -55,12 +61,13 @@ try{await flush();
 let u=ok(await sb.from("user_languages").select("started_at").eq("user_id",user.id).eq("language_code",l).maybeSingle());
 if(!u)u=ok(await sb.from("user_languages").upsert({user_id:user.id,language_code:l,started_at:todayStr()},{onConflict:"user_id,language_code"}).select("started_at").single());
 const c=ok(await sb.from("learning_content").select("*").eq("language_code",l).eq("level","A1").eq("is_published",true).order("week_number").order("day_of_week").order("sort_order"));
-const p=ok(await sb.from("user_content_progress").select("content_id,status").eq("user_id",user.id));
-if(my!=seq)return;const d={};p.forEach(x=>d[x.content_id]=x.status=="completed");
-put(key(l),{rows:c,done:d,start:u.started_at});note=""}
+const p=ok(await sb.from("user_content_progress").select("content_id,status,completed_at").eq("user_id",user.id));
+let rv=get(key(l),{}).rev||{};try{const r=ok(await sb.from("review_state").select("content_id,box,due_on").eq("user_id",user.id));rv={};r.forEach(x=>rv[x.content_id]={box:x.box,due_on:x.due_on})}catch(e){}
+if(my!=seq)return;const d={},at={};p.forEach(x=>{d[x.content_id]=x.status=="completed";at[x.content_id]=x.completed_at});
+put(key(l),{rows:c,done:d,start:u.started_at,rev:rv,at});note=""}
 catch(e){if(my!=seq)return;note="تعذر الاتصال. تظهر آخر نسخة محفوظة على هذا الجهاز."}
-const s=get(key(l),null);if(s){rows=s.rows;done=s.done;start=dayNum(s.start||todayStr())}else if(note)note="تعذر التحميل. تأكد من الإنترنت ثم أعد المحاولة.";
-Object.values(get(key("pending"),{})).forEach(x=>done[x.content_id]=x.status=="completed");render()}
+const s=get(key(l),null);if(s){rows=s.rows;done=s.done;rev=s.rev||{};doneAt=s.at||{};start=dayNum(s.start||todayStr())}else if(note)note="تعذر التحميل. تأكد من الإنترنت ثم أعد المحاولة.";
+Object.values(get(key("pending"),{})).forEach(x=>{done[x.content_id]=x.status=="completed";doneAt[x.content_id]=x.completed_at});Object.values(get(key("revpending"),{})).forEach(x=>rev[x.content_id]=x);render()}
 function tasks(){const g={},mon=start-(start+3)%7;rows.forEach(r=>{const k=[r.week_number,r.day_of_week,r.content_type].join("-");
 (g[k]??={k,w:r.week_number,type:r.content_type,day:r.day_of_week,at:mon+(r.week_number-1)*7+r.day_of_week-1,rows:[]}).rows.push(r)});
 const all=Object.values(g).filter(t=>daily.includes(t.type)).sort((a,b)=>a.at-b.at);
@@ -93,30 +100,38 @@ if(rows.length&&!show.length)h+="<section>دروس هذا الأسبوع لم ت
 show.forEach(t=>{const lock=t.type=="text"&&locked;if(t.type=="text"&&!t.done)locked=true;
 h+=`<section class="${t.done?"done":late.includes(t)?"late":""}"><h3>${kinds[t.type]}، ${names[t.day-1]}</h3>`;
 if(lock)h+="احفظ النص السابق أولاً";else if(t.at>now)h+="لم يحن موعده";else h+=t.rows.map(t.type=="listening"?podcast:line).join("")+btn("tick:"+t.k,t.done?"✓ أنجزت":"أنهيت",t.done);h+="</section>"});return h}
-function review(){const pool=rows.filter(r=>done[r.id]&&(r.content_type=="text"||r.content_type=="sentence"));if(!pool.length)return"<section>أنجز درساً أولاً ثم عد للمراجعة.</section>";
-if(!q||!pool.includes(q.r))q={r:pool[Math.random()*pool.length|0]};
-return`<section><p>قلها بلغة التعلم من حفظك:</p><p>${esc(q.r.translation)}</p>${q.show?line(q.r):btn("show","أظهر الإجابة")}${btn("next","التالي")}</section>`}
+const learned=()=>rows.filter(r=>done[r.id]&&(r.content_type=="text"||r.content_type=="sentence"));
+const dueOn=r=>rev[r.id]?dayNum(rev[r.id].due_on):localDay(doneAt[r.id]||Date.now())+1;
+const dueList=()=>learned().filter(r=>dueOn(r)<=dayNum(todayStr())).sort((a,b)=>dueOn(a)-dueOn(b));
+function review(){const all=learned();if(!all.length)return"<section>أنجز درساً أولاً ثم عد للمراجعة.</section>";
+const due=dueList();if(!due.length){q=null;return`<section><h3>أنهيت مراجعات اليوم ✓</h3><p>المراجعة القادمة: ${iso(Math.min(...all.map(dueOn)))}</p></section>`}
+if(!q||q.r.id!=due[0].id)q={r:due[0]};
+return`<section><p>المستحق اليوم: ${due.length}</p><p>قلها بلغة التعلم من حفظك:</p><p>${esc(q.r.translation)}</p>${q.show?line(q.r)+btn("grade:1","تذكرتها")+btn("grade:0","نسيتها"):btn("show","أظهر الإجابة")}</section>`}
+async function grade(yes){if(!q)return;const id=q.r.id,box=yes?Math.min((rev[id]?.box||0)+1,4):0;
+const row={user_id:user.id,content_id:id,box,due_on:iso(dayNum(todayStr())+[1,3,7,30,30][box]),updated_at:new Date().toISOString()};
+rev[id]=row;q=null;const k=key("revpending"),p=get(k,{});p[id]=row;put(k,p);const s=get(key(lang),null);if(s){s.rev=rev;put(key(lang),s)}render();
+try{await flush();note=""}catch(e){note="حُفظ على الجهاز وسيُزامن عند عودة الاتصال."}render()}
 function render(){const m=$("m");if(!user){m.innerHTML="";return}
 if(!lang){m.innerHTML=`<h1>ورد اللغة</h1><p>ماذا تريد أن تتعلم؟</p>${btn("lang:en","الإنجليزية")}${btn("lang:fr","الفرنسية")}`;return}
 const waiting=Object.keys(get(key("pending"),{})).length;
 m.innerHTML=`<header><h1>ورد اللغة</h1>${btn("lang:"+(lang=="en"?"fr":"en"),lang=="en"?"الإنجليزية ⇄":"الفرنسية ⇄")}</header>${note?`<p class="w">${note}</p>${btn("retry","إعادة المحاولة")}`:""}${waiting?`<p class="w">${waiting} تغيير بانتظار المزامنة</p>`:""}
 ${tab=="plan"?plan():tab=="review"?review():tab=="grammar"||tab=="writing"?lessons(tab):`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section>${voicePanel()}`}
-<nav>${[["plan","جدولي"],["grammar","القواعد"],["writing","الكتابة"],["review","المراجعة"],["me","حسابي"]].map(x=>btn("tab:"+x[0],x[1],tab==x[0])).join("")}</nav>`}
+<nav>${[["plan","جدولي"],["grammar","القواعد"],["writing","الكتابة"],["review","المراجعة"+(dueList().length?` (${dueList().length})`:"")],["me","حسابي"]].map(x=>btn("tab:"+x[0],x[1],tab==x[0])).join("")}</nav>`}
 async function tick(k,one){const t=one?{rows:rows.filter(r=>r.id==k)}:tasks().find(t=>t.k==k),v=one?!done[k]:!t.done,at=new Date().toISOString(),p=get(key("pending"),{});
-t.rows.forEach(r=>{done[r.id]=v;p[r.id]={user_id:user.id,content_id:r.id,status:v?"completed":"not_started",completed_at:v?at:null,updated_at:at}});
-put(key("pending"),p);const s=get(key(lang),null);if(s){s.done=done;put(key(lang),s)}render();
+t.rows.forEach(r=>{done[r.id]=v;doneAt[r.id]=v?at:null;p[r.id]={user_id:user.id,content_id:r.id,status:v?"completed":"not_started",completed_at:v?at:null,updated_at:at}});
+put(key("pending"),p);const s=get(key(lang),null);if(s){s.done=done;s.at=doneAt;put(key(lang),s)}render();
 try{await flush();note=""}catch(e){note="حُفظ على الجهاز وسيُزامن عند عودة الاتصال."}render()}
 document.onclick=async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,i=a.indexOf(":"),c=i<0?a:a.slice(0,i),v=a.slice(i+1);
 if(c=="say")return say(v);
 if(c=="voice"||c=="rate"){put(c=="rate"?"wirdDev:rate":"wirdDev:voice:"+code(),c=="rate"?+v:v);say(lang=="en"?"Hello, how are you today?":"Bonjour, comment allez-vous ?");return render()}
-if(c=="tick")return tick(v);if(c=="one")return tick(v,true);
+if(c=="grade")return grade(v=="1");if(c=="tick")return tick(v);if(c=="one")return tick(v,true);
 if(c=="lang"){lang=v;put(key("lang"),v);q=null;return load()}
 if(c=="retry")return load();
 if(c=="out"){try{await flush()}catch(e){}await sb.auth.signOut({scope:"local"});return}
 if(c=="theme"){const r=document.documentElement,dark=(r.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"))=="dark";r.dataset.theme=dark?"light":"dark";put("wirdDev:theme",r.dataset.theme)}
 if(c=="tab")tab=v;if(c=="show")q.show=true;if(c=="next")q=null;render()};
 const msg=t=>$("authMsg").textContent=t,here=location.origin+location.pathname;
-function session(s){const u=s?.user||null;$("authGate").style.display=u?"none":"flex";if(u?.id==user?.id)return;seq++;user=u;rows=[];done={};tab="plan";q=null;note="";lang=u?get(key("lang"),null):null;u?load():render()}
+function session(s){const u=s?.user||null;$("authGate").style.display=u?"none":"flex";if(u?.id==user?.id)return;seq++;user=u;rows=[];done={};rev={};doneAt={};tab="plan";q=null;note="";lang=u?get(key("lang"),null):null;u?load():render()}
 async function auth(f){msg("جارٍ التنفيذ…");try{msg(await f())}catch(e){msg("تعذر إكمال العملية: "+e.message)}}
 const creds=()=>({email:$("authEmail").value.trim(),password:$("authPassword").value});
 const theme=get("wirdDev:theme",null);if(theme)document.documentElement.dataset.theme=theme;
