@@ -99,7 +99,7 @@ return`<section><p>قلها بلغة التعلم من حفظك:</p><p>${esc(q.r
 function render(){const m=$("m");if(!user){m.innerHTML="";return}
 if(!lang){m.innerHTML=`<h1>ورد اللغة</h1><p>ماذا تريد أن تتعلم؟</p>${btn("lang:en","الإنجليزية")}${btn("lang:fr","الفرنسية")}`;return}
 const waiting=Object.keys(get(key("pending"),{})).length;
-m.innerHTML=`<header><h1>ورد اللغة</h1>${btn("lang:"+(lang=="en"?"fr":"en"),lang=="en"?"الإنجليزية ⇄":"الفرنسية ⇄")}</header><p>نسخة التطوير</p>${note?`<p class="w">${note}</p>${btn("retry","إعادة المحاولة")}`:""}${waiting?`<p class="w">${waiting} تغيير بانتظار المزامنة</p>`:""}
+m.innerHTML=`<header><h1>ورد اللغة</h1>${btn("lang:"+(lang=="en"?"fr":"en"),lang=="en"?"الإنجليزية ⇄":"الفرنسية ⇄")}</header>${note?`<p class="w">${note}</p>${btn("retry","إعادة المحاولة")}`:""}${waiting?`<p class="w">${waiting} تغيير بانتظار المزامنة</p>`:""}
 ${tab=="plan"?plan():tab=="review"?review():tab=="grammar"||tab=="writing"?lessons(tab):`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section>${voicePanel()}`}
 <nav>${[["plan","جدولي"],["grammar","القواعد"],["writing","الكتابة"],["review","المراجعة"],["me","حسابي"]].map(x=>btn("tab:"+x[0],x[1],tab==x[0])).join("")}</nav>`}
 async function tick(k,one){const t=one?{rows:rows.filter(r=>r.id==k)}:tasks().find(t=>t.k==k),v=one?!done[k]:!t.done,at=new Date().toISOString(),p=get(key("pending"),{});
