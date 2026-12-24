@@ -34,6 +34,7 @@ progress{accent-color:var(--a)}
 textarea{background:var(--bg);color:var(--ink);border:1px solid var(--l);border-radius:10px;padding:8px}
 </style><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>#authGate{position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box}#authGate .panel{width:100%;max-width:420px;background:var(--card);border:1px solid var(--l);border-radius:18px;padding:22px;box-sizing:border-box}#authGate input{display:block;width:100%;box-sizing:border-box;margin:10px 0;padding:12px;border:1px solid var(--l);border-radius:9px;background:var(--bg);color:var(--ink);font:inherit;direction:ltr}#authGate button{width:100%;margin:6px 0;padding:10px}#authMsg{font-size:14px;color:var(--w)}nav button{white-space:nowrap;font-size:.85rem}
+summary{cursor:pointer;font-weight:700;padding:8px 0;color:var(--a)}h2{margin:8px 0;font-size:1.3rem}textarea{width:100%;box-sizing:border-box;font:inherit}
 </style></head><body><main id="m"></main>
 <div id="authGate"><div class="panel"><h1>ورد اللغة</h1><p>سجّل الدخول أو أنشئ حساباً للمتابعة.</p><input id="authEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني"><input id="authPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور"><button id="signIn">تسجيل الدخول</button><button id="signUp">إنشاء حساب جديد</button><button id="googleSignIn">المتابعة باستخدام Google</button><button id="reset">نسيت كلمة المرور</button><p id="authMsg"></p></div></div>
 <script>
@@ -64,7 +65,7 @@ let u=ok(await sb.from("user_languages").select("started_at").eq("user_id",user.
 if(!u)u=ok(await sb.from("user_languages").upsert({user_id:user.id,language_code:l,started_at:todayStr()},{onConflict:"user_id,language_code"}).select("started_at").single());
 const c=ok(await sb.from("learning_content").select("*").eq("language_code",l).eq("level","A1").eq("is_published",true).order("week_number").order("day_of_week").order("sort_order"));
 const p=ok(await sb.from("user_content_progress").select("content_id,status,completed_at").eq("user_id",user.id));
-let rv=get(key(l),{}).rev||{};try{const r=ok(await sb.from("review_state").select("content_id,box,due_on").eq("user_id",user.id));rv={};r.forEach(x=>rv[x.content_id]={box:x.box,due_on:x.due_on})}catch(e){}
+let rv=get(key(l),{}).rev||{};try{const r=ok(await sb.from("review_state").select("content_id,box,due_on,updated_at").eq("user_id",user.id));rv={};r.forEach(x=>rv[x.content_id]={box:x.box,due_on:x.due_on,updated_at:x.updated_at})}catch(e){}
 if(my!=seq)return;const d={},at={};p.forEach(x=>{d[x.content_id]=x.status=="completed";at[x.content_id]=x.completed_at});
 put(key(l),{rows:c,done:d,start:u.started_at,rev:rv,at});note=""}
 catch(e){if(my!=seq)return;note="تعذر الاتصال. تظهر آخر نسخة محفوظة على هذا الجهاز."}
@@ -93,22 +94,35 @@ function lessons(type){const list=rows.filter(r=>r.content_type==type&&r.week_nu
 let lock=false;return list.map(r=>{let h=`<section class="${done[r.id]?"done":""}"><h3>${esc(r.title)}</h3>`;
 if(lock)h+="أنهِ السابق أولاً";else h+=`<p dir="auto">${esc(r.body)}</p><p dir="auto">${esc(r.translation)}</p>${btn("one:"+r.id,done[r.id]?"✓ أنهيت":"أنهيت",done[r.id])}`;
 if(!done[r.id])lock=true;return h+"</section>"}).join("")}
-function plan(){const all=tasks(),now=dayNum(todayStr()),week=Math.floor((now-(start-(start+3)%7))/7)+1;
+const opened={};
+if(document.addEventListener)document.addEventListener("toggle",e=>{const k=e.target.dataset?.d;if(k)opened[k]=e.target.open},true);
+const fold=(k,title,body)=>`<details data-d="${k}" ${opened[k]?"open":""}><summary>${title}</summary>${body}</details>`;
+function streak(){const days=new Set([...Object.values(doneAt).filter(Boolean),...Object.values(rev).map(x=>x.updated_at).filter(Boolean)].map(localDay));
+let d=dayNum(todayStr()),n=0,miss=null;if(!days.has(d))d--;for(;;d--){if(days.has(d))n++;else{if(miss!==null&&miss-d<7)break;if(!days.has(d-1))break;miss=d}}return n}
+function plan(){const all=tasks(),now=dayNum(todayStr()),week=curWeek();
 const late=all.filter(t=>!t.done&&now>=t.due&&t.due>start),n=k=>all.filter(t=>t.type==k).flatMap(t=>t.rows).filter(r=>done[r.id]).length;
-let h=`<div class="week">${names.map((d,i)=>`<div class="${i==(now+3)%7?"now":""}">${d}<b>${["📖","💬🎧","📖","💬🎧","💬","📖","💬🎧"][i]}</b></div>`).join("")}</div><div class="stats"><div><b>${n("text")}</b>نصوص</div><div><b>${n("sentence")}</b>جمل</div><div><b>${n("listening")}</b>بودكاست</div></div><p>الأسبوع ${week}</p>`;
-if(late.length)h+=`<section class="late">لديك ${late.length} من المهام للتعويض. ابدأ بواحدة، وكل خطوة تُحسب.</section>`;
-let locked=false;const show=all.filter(t=>t.w==week||!t.done&&t.w<week);
-if(rows.length&&!show.length)h+="<section>دروس هذا الأسبوع لم تُضف بعد.</section>";
-show.forEach(t=>{const lock=t.type=="text"&&locked;if(t.type=="text"&&!t.done)locked=true;
-h+=`<section class="${t.done?"done":late.includes(t)?"late":""}"><h3>${kinds[t.type]}، ${names[t.day-1]}</h3>`;
-if(lock)h+="احفظ النص السابق أولاً";else if(t.at>now)h+="لم يحن موعده";else h+=t.rows.map(t.type=="listening"?podcast:line).join("")+btn("tick:"+t.k,t.done?"✓ أنجزت":"أنهيت",t.done);h+="</section>"});return h}
+const firstText=all.find(t=>t.type=="text"&&!t.done);
+const card=t=>{const title=`${kinds[t.type]}، ${names[t.day-1]}`;let body;
+if(t.type=="text"&&!t.done&&t!=firstText)body="احفظ النص السابق أولاً";else if(t.at>now)body="لم يحن موعده";
+else body=t.rows.map(t.type=="listening"?podcast:line).join("")+btn("tick:"+t.k,t.done?"✓ أنجزت":"أنهيت",t.done);
+return t.done?`<section class="done">${fold(t.k,"✓ "+title,body)}</section>`:`<section class="${late.includes(t)?"late":""}"><h3>${title}</h3>${body}</section>`};
+const today=all.filter(t=>t.at==now||!t.done&&t.at<now&&t.due>now),back=late.filter(t=>!today.includes(t)),rest=all.filter(t=>t.w==week&&!today.includes(t)&&!back.includes(t));
+const s=streak(),left=today.filter(t=>!t.done).length;
+let h=`<p><b>🔥 ${s}</b> أيام التزام (يُسمح بيوم راحة في الأسبوع)</p><h2>ورد اليوم</h2>`;
+if(!today.length)h+="<section>لا توجد دروس لهذا اليوم بعد.</section>";else{if(!left)h+=`<section class="done"><h3>🎉 أتممت ورد اليوم</h3></section>`;h+=today.map(card).join("")}
+if(back.length)h+=fold("back",`للتعويض (${back.length})`,back.map(card).join(""));
+h+=fold("rest","بقية الأسبوع "+week,rest.map(card).join(""));
+h+=`<div class="week">${names.map((d,i)=>`<div class="${i==(now+3)%7?"now":""}">${d}<b>${["📖","💬🎧","📖","💬🎧","💬","📖","💬🎧"][i]}</b></div>`).join("")}</div><div class="stats"><div><b>${n("text")}</b>نصوص</div><div><b>${n("sentence")}</b>جمل</div><div><b>${n("listening")}</b>بودكاست</div></div>`;
+return h}
 const learned=()=>rows.filter(r=>done[r.id]&&(r.content_type=="text"||r.content_type=="sentence"));
 const dueOn=r=>rev[r.id]?dayNum(rev[r.id].due_on):localDay(doneAt[r.id]||Date.now())+1;
-const dueList=()=>learned().filter(r=>dueOn(r)<=dayNum(todayStr())).sort((a,b)=>dueOn(a)-dueOn(b));
+const allDue=()=>learned().filter(r=>dueOn(r)<=dayNum(todayStr())).sort((a,b)=>dueOn(a)-dueOn(b));
+const reviewedToday=()=>rows.filter(r=>rev[r.id]?.updated_at&&localDay(rev[r.id].updated_at)==dayNum(todayStr())).length;
+const dueList=()=>allDue().slice(0,Math.max(0,10-reviewedToday()));
 function review(){const all=learned();if(!all.length)return"<section>أنجز درساً أولاً ثم عد للمراجعة.</section>";
-const due=dueList();if(!due.length){q=null;return`<section><h3>أنهيت مراجعات اليوم ✓</h3><p>المراجعة القادمة: ${iso(Math.min(...all.map(dueOn)))}</p></section>`}
+const due=dueList();if(!due.length){q=null;return`<section><h3>أنهيت مراجعات اليوم ✓</h3><p>${allDue().length?`بقي ${allDue().length} لغدٍ.`:`المراجعة القادمة: ${iso(Math.min(...all.map(dueOn)))}`}</p></section>`}
 if(!q||q.r.id!=due[0].id)q={r:due[0]};
-return`<section><p>المستحق اليوم: ${due.length}</p><p>قلها بلغة التعلم من حفظك:</p><p>${esc(q.r.translation)}</p>${q.show?line(q.r)+btn("grade:1","تذكرتها")+btn("grade:0","نسيتها"):btn("show","أظهر الإجابة")}</section>`}
+return`<section><p>المستحق اليوم: ${due.length}</p><p>قلها بلغة التعلم من حفظك:</p><p>${esc(q.r.translation)}</p>${q.show?(q.typed?`<p dir="auto">كتبتَ: ${esc(q.typed)}</p><p><b>${q.res}</b></p>`:"")+line(q.r)+btn("grade:1","تذكرتها")+btn("grade:0","نسيتها"):`<textarea id="typed" rows="2" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="اكتبها من حفظك"></textarea><br>${btn("check","تحقق")}${btn("show","أظهر الإجابة")}`}</section>`}
 async function grade(yes){if(!q)return;const id=q.r.id,box=yes?Math.min((rev[id]?.box||0)+1,4):0;
 const row={user_id:user.id,content_id:id,box,due_on:iso(dayNum(todayStr())+[1,3,7,30,30][box]),updated_at:new Date().toISOString()};
 rev[id]=row;q=null;const k=key("revpending"),p=get(k,{});p[id]=row;put(k,p);const s=get(key(lang),null);if(s){s.rev=rev;put(key(lang),s)}render();
@@ -121,6 +135,9 @@ function reviewTab(){if(!quiz)return review()+(sentences().some(r=>done[r.id])?`
 const t=quiz.list[quiz.i];if(!t)return`<section><h3>نتيجتك: ${quiz.score} من ${quiz.list.length}</h3>${btn("quiz:start","أعد الاختبار")}${btn("quiz:end","رجوع")}</section>`;
 return`<section><p>السؤال ${quiz.i+1} من ${quiz.list.length}</p><h3>${esc(t.r.translation)}</h3>${t.opts.map((o,n)=>`<p dir="ltr" class="f">${btn("quiz:"+n,esc(o.body),quiz.pick!==null&&o.id==t.r.id)}</p>`).join("")}${quiz.pick===null?"":`<p>${t.opts[quiz.pick].id==t.r.id?"إجابة صحيحة ✓":"ليست هذه. الصحيحة هي المظللة."}</p>${btn("quiz:next","التالي")}`}${btn("quiz:end","إنهاء")}</section>`}
 function quizAct(v){if(v=="start")startQuiz();else if(v=="end")quiz=null;else if(v=="next"){quiz.i++;quiz.pick=null}else if(quiz.pick===null){quiz.pick=+v;const t=quiz.list[quiz.i];if(t.opts[quiz.pick].id==t.r.id)quiz.score++}render()}
+const norm=t=>t.toLowerCase().replace(/[’‘']/g,"'").replace(/[.,!?;:"«»]/g," ").replace(/\s+/g," ").trim();
+const plain=t=>norm(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+function check(){const v=$("typed").value.trim();if(!v||!q)return;q.typed=v;q.res=norm(v)==norm(q.r.body)?"مطابقة ✓":plain(v)==plain(q.r.body)?"صحيحة، وانتبه للحركات فوق الحروف":"فيها اختلاف، قارنها بالأصل";q.show=true;render()}
 function render(){const m=$("m");if(!user){m.innerHTML="";return}
 if(!lang){m.innerHTML=`<h1>ورد اللغة</h1><p>ماذا تريد أن تتعلم؟</p>${btn("lang:en","الإنجليزية")}${btn("lang:fr","الفرنسية")}`;return}
 const waiting=Object.keys(get(key("pending"),{})).length;
@@ -134,7 +151,7 @@ try{await flush();note=""}catch(e){note="حُفظ على الجهاز وسيُز
 document.onclick=async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,i=a.indexOf(":"),c=i<0?a:a.slice(0,i),v=a.slice(i+1);
 if(c=="say")return say(v);
 if(c=="voice"||c=="rate"){put(c=="rate"?"wirdDev:rate":"wirdDev:voice:"+code(),c=="rate"?+v:v);say(lang=="en"?"Hello, how are you today?":"Bonjour, comment allez-vous ?");return render()}
-if(c=="quiz")return quizAct(v);if(c=="lang")quiz=null;if(c=="grade")return grade(v=="1");if(c=="tick")return tick(v);if(c=="one")return tick(v,true);
+if(c=="quiz")return quizAct(v);if(c=="lang")quiz=null;if(c=="check")return check();if(c=="grade")return grade(v=="1");if(c=="tick")return tick(v);if(c=="one")return tick(v,true);
 if(c=="lang"){lang=v;put(key("lang"),v);q=null;return load()}
 if(c=="retry")return load();
 if(c=="out"){try{await flush()}catch(e){}await sb.auth.signOut({scope:"local"});return}
