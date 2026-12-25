@@ -52,6 +52,9 @@ nav button{font-size:.7rem;border-radius:14px;line-height:1.5}nav i{display:bloc
 nav em{font-style:normal;background:var(--w);color:var(--bg);border-radius:9px;padding:0 5px;margin-inline-start:3px}
 .party{text-align:center;animation:pop .6s}@keyframes pop{0%{transform:scale(.7);opacity:0}70%{transform:scale(1.05)}}
 @media(prefers-reduced-motion:reduce){.party{animation:none}}
+body{font-size:.94rem}
+*:has(>.recite[open])>.f{display:none}
+.f2{text-align:left}mark{background:var(--w);color:var(--bg);border-radius:4px;padding:0 3px}
 </style></head><body><main id="m"></main>
 <div id="authGate"><div class="panel"><h1>ورد اللغة</h1><p>سجّل الدخول أو أنشئ حساباً للمتابعة.</p><input id="authEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني"><input id="authPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور"><button id="signIn">تسجيل الدخول</button><button id="signUp">إنشاء حساب جديد</button><button id="googleSignIn">المتابعة باستخدام Google</button><button id="reset">نسيت كلمة المرور</button><p id="authMsg"></p></div></div>
 <script>
@@ -107,9 +110,19 @@ const speakBtn=t=>btn("say:"+t,"🔊 استمع");
 const line=r=>`<p class="f" dir="ltr">${esc(r.body)}</p>${speakBtn(r.body)}<p class="tr">${esc(r.translation)}</p>`;
 const podcast=r=>`<p dir="auto">${esc(r.translation)}</p><a class="b" target="_blank" rel="noopener" href="https://www.youtube.com/results?search_query=${encodeURIComponent(r.body)}">ابحث عن حلقة: ${esc(r.body)}</a> `;
 const curWeek=()=>Math.floor((dayNum(todayStr())-(start-(start+3)%7))/7)+1;
+const G={"en": ["___ are a student.|You|Am|Is", "She ___ a teacher.|is|am|are", "He ___ in a shop.|works|work|working", "He ___ drink coffee.|does not|do not|not", "I ___ tired yesterday.|was|were|am", "She ___ lunch yesterday.|cooked|cook|cooks", "I can ___.|swim|to swim|swims", "___ stop here.|Do not|Not|No do", "I am going ___ study.|to|for|at", "French is ___ than before.|easier|more easy|easy", "They are ___ now.|leaving|leave|leaves", "We have a ___ water.|little|few|many"], "fr": ["___ sommes amis.|Nous|Vous|Ils", "Tu ___ étudiant.|es|est|suis", "Nous ___ français.|parlons|parlez|parlent", "Je ___ comprends pas.|ne|non|pas", "J’___ mangé.|ai|as|a", "Je n’ai ___ dormi.|pas|non|ne", "Je peux ___.|venir|viens|venu", "___ à gauche.|Tournez|Tourner|Tournent", "Je ___ étudier.|vais|va|allez", "Il est plus grand ___ moi.|que|de|à", "Je suis en train de ___.|lire|lis|lu", "Je bois ___ l’eau.|de|du|des"]},D={"en": [["في السوق", "How much is the fish?|بكم السمك؟", "It is one hundred.|بمئة", "That is too expensive.|هذا غالٍ", "I can give it for eighty.|أعطيك إياه بثمانين"], ["عند الطبيب", "What is the problem?|ما المشكلة؟", "I have a headache.|عندي صداع", "Since when?|منذ متى؟", "Since yesterday.|منذ أمس"], ["في الطريق", "Excuse me, where is the bank?|عفواً أين المصرف؟", "Go straight ahead.|امش مستقيماً", "Is it far?|هل هو بعيد؟", "No, five minutes.|لا، خمس دقائق"]], "fr": [["في السوق", "C’est combien, le poisson ?|بكم السمك؟", "C’est cent.|بمئة", "C’est trop cher.|هذا غالٍ", "Je vous le fais à quatre-vingts.|أعطيك إياه بثمانين"], ["عند الطبيب", "Qu’est-ce qui ne va pas ?|ما المشكلة؟", "J’ai mal à la tête.|عندي صداع", "Depuis quand ?|منذ متى؟", "Depuis hier.|منذ أمس"], ["في الطريق", "Pardon, où est la banque ?|عفواً أين المصرف؟", "Allez tout droit.|امش مستقيماً", "C’est loin ?|هل هو بعيد؟", "Non, cinq minutes.|لا، خمس دقائق"]]},picked={};
+function exercise(r){const q=G[lang][(r.week_number-1)*2+r.sort_order-1];if(!q||done[r.id])return{ok:true,html:""};const[text,...o]=q.split("|"),p=picked[r.id],order=[o[1],o[0],o[2]];
+return{ok:p==o[0],html:`<p dir="ltr" class="f">${text}</p><p dir="ltr">${order.map(x=>btn("ex:"+r.id+":"+x,x,p==x)).join("")}</p>${p?`<p>${p==o[0]?"صحيح ✓":"حاول مرة أخرى"}</p>`:""}`}}
+let playing=0;
+function stopListen(){playing++;speechSynthesis.cancel();render()}
+function listen(){const id=++playing,list=learned().length?learned():sentences();let i=0;speechSynthesis.cancel();
+const next=(again)=>{if(id!==playing)return;const r=list[i];if(!r){playing++;return render()}const u=new SpeechSynthesisUtterance(r.body),v=voices()[0];u.lang=lang=="en"?"en-US":"fr-FR";if(v)u.voice=v;u.rate=get("wirdDev:rate",.9);
+u.onend=()=>setTimeout(()=>{if(!again)i++;next(!again)},1500+r.body.length*70);speechSynthesis.speak(u)};next(true);render()}
+const extras=()=>`<section><h3>🎧 وضع الاستماع</h3><p>يقرأ ما حفظته مرتين، وبينهما فراغ لتكرره.</p>${btn("listen","▶︎ ابدأ")}${btn("stop","⏹ أوقف")}</section><section><h3>💬 حوارات</h3><p>اقرأ دورك من العربية، ثم اكشف الجملة.</p>${D[lang].map((d,n)=>fold("d"+n,d[0],d.slice(1).map((x,i)=>{const[f,a]=x.split("|");return i%2?`<p class="tr">دورك: ${a}</p>${fold("d"+n+"-"+i,"اكشف",line({body:f,translation:a}))}`:line({body:f,translation:a})}).join(""))).join("")}</section>`;
+function reminder(){const d=todayStr().replace(/-/g,"");return"data:text/calendar;charset=utf-8,"+encodeURIComponent(["BEGIN:VCALENDAR","VERSION:2.0","PRODID:ward","BEGIN:VEVENT","UID:ward-daily","DTSTAMP:"+d+"T000000Z","DTSTART:"+d+"T200000","RRULE:FREQ=DAILY","SUMMARY:ورد اللغة","BEGIN:VALARM","TRIGGER:PT0M","ACTION:DISPLAY","DESCRIPTION:ورد اليوم","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n"))}
 function lessons(type){const list=rows.filter(r=>r.content_type==type&&r.week_number<=curWeek());if(!list.length)return"<section>لا توجد دروس هنا بعد.</section>";
-let lock=false;return list.map(r=>{let h=`<section class="${done[r.id]?"done":""}"><h3>${esc(r.title)}</h3>`;
-if(lock)h+="أنهِ السابق أولاً";else h+=`<p dir="auto">${esc(r.body)}</p><p dir="auto">${esc(r.translation)}</p>${btn("one:"+r.id,done[r.id]?"✓ أنهيت":"أنهيت",done[r.id])}`;
+let lock=false;return list.map(r=>{const ex=type=="grammar"?exercise(r):{ok:true,html:""};let h=`<section class="${done[r.id]?"done":""}"><h3>${esc(r.title)}</h3>`;
+if(lock)h+="أنهِ السابق أولاً";else h+=`<p dir="auto">${esc(r.body)}</p><p dir="auto">${esc(r.translation)}</p>${ex.html}${ex.ok?btn("one:"+r.id,done[r.id]?"✓ أنهيت":"أنهيت",done[r.id]):""}`;
 if(!done[r.id])lock=true;return h+"</section>"}).join("")}
 const opened={};
 if(document.addEventListener)document.addEventListener("toggle",e=>{const k=e.target.dataset?.d;if(k)opened[k]=e.target.open},true);
@@ -118,10 +131,10 @@ function streak(){const days=new Set([...Object.values(doneAt).filter(Boolean),.
 let d=dayNum(todayStr()),n=0,miss=null;if(!days.has(d))d--;for(;;d--){if(days.has(d))n++;else{if(miss!==null&&miss-d<7)break;if(!days.has(d-1))break;miss=d}}return n}
 function plan(){const all=tasks(),now=dayNum(todayStr()),week=curWeek();
 const late=all.filter(t=>!t.done&&now>=t.due&&t.due>start),n=k=>all.filter(t=>t.type==k).flatMap(t=>t.rows).filter(r=>done[r.id]).length;
-const firstText=all.find(t=>t.type=="text"&&!t.done);
+const firstText=all.find(t=>t.type=="text"&&!t.done);if(firstText&&firstText.at<now&&all.some(t=>t.type=="text"&&!t.done&&t!=firstText&&t.at<=now))opened.back??=true;
 const card=t=>{const title=`${kinds[t.type]}، ${names[t.day-1]}`;let body;
 if(t.type=="text"&&!t.done&&t!=firstText)body="احفظ النص السابق أولاً";else if(t.at>now)body="لم يحن موعده";
-else body=t.rows.map(t.type=="listening"?podcast:line).join("")+btn("tick:"+t.k,t.done?"✓ أنجزت":"أنهيت",t.done);
+else body=t.rows.map(t.type=="listening"?podcast:line).join("")+(t.type=="text"?reciteBox(t):"")+btn("tick:"+t.k,t.done?"✓ أنجزت":"أنهيت",t.done);
 return t.done?`<section class="done">${fold(t.k,"✓ "+title,body)}</section>`:`<section class="${late.includes(t)?"late":""}"><h3>${title}</h3>${body}</section>`};
 const today=all.filter(t=>t.at==now||!t.done&&t.at<now&&t.due>now),back=late.filter(t=>!today.includes(t)),rest=all.filter(t=>t.w==week&&!today.includes(t)&&!back.includes(t));
 const s=streak(),left=today.filter(t=>!t.done).length;
@@ -129,6 +142,8 @@ let h=`<div class="hero"><div><h2>ورد اليوم</h2><small>${today.length?`�
 if(!today.length)h+="<section>لا توجد دروس لهذا اليوم بعد.</section>";else{if(!left)h+=`<section class="done party"><h3>🎉 أحسنت! أتممت ورد اليوم</h3></section>`;h+=today.map(card).join("")}
 if(back.length)h+=fold("back",`للتعويض (${back.length})`,back.map(card).join(""));
 h+=fold("rest","بقية الأسبوع "+week,rest.map(card).join(""));
+const wk=k=>{const r=all.filter(t=>t.w==week&&t.type==k).flatMap(t=>t.rows);return`${r.filter(x=>done[x.id]).length} من ${r.length}`};
+h+=`<section><h3>📊 تقرير الأسبوع ${week}</h3><p>النصوص: ${wk("text")}<br>الجمل: ${wk("sentence")}<br>البودكاست: ${wk("listening")}<br>راجعت اليوم: ${reviewedToday()}</p><small>المجموع منذ البداية في الأسفل</small></section>`;
 h+=`<div class="week">${names.map((d,i)=>`<div class="${i==(now+3)%7?"now":""}">${d}<b>${["📖","💬🎧","📖","💬🎧","💬","📖","💬🎧"][i]}</b></div>`).join("")}</div><div class="stats"><div><b>${n("text")}</b>نصوص</div><div><b>${n("sentence")}</b>جمل</div><div><b>${n("listening")}</b>بودكاست</div></div>`;
 return h}
 const learned=()=>rows.filter(r=>done[r.id]&&(r.content_type=="text"||r.content_type=="sentence"));
@@ -139,7 +154,7 @@ const dueList=()=>allDue().slice(0,Math.max(0,10-reviewedToday()));
 function review(){const all=learned();if(!all.length)return"<section>أنجز درساً أولاً ثم عد للمراجعة.</section>";
 const due=dueList();if(!due.length){q=null;return`<section><h3>أنهيت مراجعات اليوم ✓</h3><p>${allDue().length?`بقي ${allDue().length} لغدٍ.`:`المراجعة القادمة: ${iso(Math.min(...all.map(dueOn)))}`}</p></section>`}
 if(!q||q.r.id!=due[0].id)q={r:due[0]};
-return`<section><p>المستحق اليوم: ${due.length}</p><p>قلها بلغة التعلم من حفظك:</p><p>${esc(q.r.translation)}</p>${q.show?(q.typed?`<p dir="auto">كتبتَ: ${esc(q.typed)}</p><p><b>${q.res}</b></p>`:"")+line(q.r)+btn("grade:1","تذكرتها")+btn("grade:0","نسيتها"):`<textarea id="typed" rows="2" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="اكتبها من حفظك"></textarea><br>${btn("check","تحقق")}${btn("show","أظهر الإجابة")}`}</section>`}
+return`<section><p>المستحق اليوم: ${due.length}</p><p>قلها بلغة التعلم من حفظك:</p><p>${esc(q.r.translation)}</p>${q.show?(q.typed?`<p dir="auto">إجابتك: ${esc(q.typed)}</p><p><b>${q.res}</b></p>`:"")+line(q.r)+btn("grade:1","تذكرتها")+btn("grade:0","نسيتها"):`<textarea id="typed" rows="2" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="قلها أو اكتبها من حفظك"></textarea><br>${btn("speak","🎤 تكلّم")}${btn("check","تحقق")}${btn("show","أظهر الإجابة")}<p id="mic"></p>`}</section>`}
 async function grade(yes){if(!q)return;const id=q.r.id,box=yes?Math.min((rev[id]?.box||0)+1,4):0;
 const row={user_id:user.id,content_id:id,box,due_on:iso(dayNum(todayStr())+[1,3,7,30,30][box]),updated_at:new Date().toISOString()};
 rev[id]=row;q=null;const k=key("revpending"),p=get(k,{});p[id]=row;put(k,p);const s=get(key(lang),null);if(s){s.rev=rev;put(key(lang),s)}render();
@@ -154,12 +169,28 @@ return`<section><p>السؤال ${quiz.i+1} من ${quiz.list.length}</p><h3>${es
 function quizAct(v){if(v=="start")startQuiz();else if(v=="end")quiz=null;else if(v=="next"){quiz.i++;quiz.pick=null}else if(quiz.pick===null){quiz.pick=+v;const t=quiz.list[quiz.i];if(t.opts[quiz.pick].id==t.r.id)quiz.score++}render()}
 const norm=t=>t.toLowerCase().replace(/[’‘']/g,"'").replace(/[.,!?;:"«»]/g," ").replace(/\s+/g," ").trim();
 const plain=t=>norm(t).normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+let rec=null;
+const installed=()=>typeof matchMedia=="function"&&matchMedia("(display-mode: standalone)").matches||typeof navigator!="undefined"&&navigator.standalone===true;
+function keyboardMic(box,out){$(box).focus();$(out).textContent=`اضغط رمز المايك 🎤 في لوحة المفاتيح وتكلم، بعد اختيار لوحة مفاتيح ${lang=="en"?"إنجليزية":"فرنسية"}، ثم اضغط «تحقق».`}
+function speak(box,out,then){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR||installed())return keyboardMic(box,out);
+if(rec)rec.abort();speechSynthesis.cancel();rec=new SR();rec.lang=lang=="en"?"en-US":"fr-FR";const el=$(box);let heard=false;
+rec.onresult=e=>{heard=true;if($(box)!==el)return;const t=e.results[0][0].transcript;if(then){el.value=t;then()}else{el.value=(el.value+" "+t).trim();$(out).textContent="أكمل بالضغط على المايك مرة أخرى، ثم «تحقق»."}};
+rec.onerror=()=>{if($(box)===el)keyboardMic(box,out)};
+rec.onend=()=>{if(!heard&&$(box)===el&&!$(out).textContent)$(out).textContent="لم أسمعك. حاول مرة أخرى."};
+$(out).textContent="";try{rec.start()}catch(e){keyboardMic(box,out)}}
+const recited={};
+function compare(orig,said){const a=orig.split(/\s+/),x=a.map(plain),y=plain(said).split(" "),m=Array.from({length:x.length+1},()=>Array(y.length+1).fill(0));
+for(let i=x.length-1;i>=0;i--)for(let j=y.length-1;j>=0;j--)m[i][j]=x[i]==y[j]?m[i+1][j+1]+1:Math.max(m[i+1][j],m[i][j+1]);
+const hit=new Set;for(let i=0,j=0;i<x.length&&j<y.length;){if(x[i]==y[j]){hit.add(i);i++;j++}else if(m[i+1][j]>=m[i][j+1])i++;else j++}
+return{pct:Math.round(hit.size/x.length*100),html:a.map((w,i)=>hit.has(i)?esc(w):`<mark>${esc(w)}</mark>`).join(" ")}}
+function recite(k){const v=$("t"+k).value.trim();if(!v)return;const t=tasks().find(t=>t.k==k);recited[k]={v,...compare(t.rows.map(r=>r.body).join(" "),v)};opened["r"+k]=true;render()}
+const reciteBox=t=>{const r=recited[t.k];return`<details class="recite" data-d="r${t.k}" ${opened["r"+t.k]?"open":""}><summary>🎙️ سمّع النص من حفظك</summary><textarea id="t${t.k}" rows="4" dir="ltr" autocapitalize="off" spellcheck="false" placeholder="النص مخفي. قله أو اكتبه">${esc(r?.v||"")}</textarea>${btn("rmic:"+t.k,"🎤 تكلّم")}${btn("rchk:"+t.k,"تحقق")}<p id="m${t.k}"></p>${r?`<p><b>طابقت ${r.pct}% من الكلمات</b></p><p dir="ltr" class="f2">${r.html}</p>`:""}</details>`};
 function check(){const v=$("typed").value.trim();if(!v||!q)return;q.typed=v;q.res=norm(v)==norm(q.r.body)?"مطابقة ✓":plain(v)==plain(q.r.body)?"صحيحة، وانتبه للحركات فوق الحروف":"فيها اختلاف، قارنها بالأصل";q.show=true;render()}
 function render(){const m=$("m");if(!user){m.innerHTML="";return}
 if(!lang){m.innerHTML=`<h1>ورد اللغة</h1><p>ماذا تريد أن تتعلم؟</p>${btn("lang:en","الإنجليزية")}${btn("lang:fr","الفرنسية")}`;return}
 const waiting=Object.keys(get(key("pending"),{})).length;
 m.innerHTML=`<header><h1>ورد اللغة</h1>${btn("lang:"+(lang=="en"?"fr":"en"),lang=="en"?"الإنجليزية ⇄":"الفرنسية ⇄")}</header>${note?`<p class="w">${note}</p>${btn("retry","إعادة المحاولة")}`:""}${waiting?`<p class="w">${waiting} تغيير بانتظار المزامنة</p>`:""}
-${tab=="plan"?plan():tab=="review"?reviewTab():tab=="grammar"||tab=="writing"?lessons(tab):`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section>${voicePanel()}`}
+${tab=="plan"?plan():tab=="review"?reviewTab()+(quiz?"":extras()):tab=="grammar"||tab=="writing"?lessons(tab):`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section><section><h3>⏰ تذكير يومي (8 مساءً)</h3><a class="b" download="ward.ics" href="${reminder()}">أضف إلى التقويم</a></section><section><h3>حجم الخط</h3>${[["87%","صغير"],["100%","عادي"],["118%","كبير"]].map(x=>btn("size:"+x[0],x[1],get("wirdDev:size","100%")==x[0])).join("")}</section>${voicePanel()}`}
 <nav>${[["plan","<i>🏠</i>اليوم"],["grammar","<i>🧩</i>القواعد"],["writing","<i>✍️</i>الكتابة"],["review",`<i>🔁</i>المراجعة${dueList().length?`<em>${dueList().length}</em>`:""}`],["me","<i>👤</i>حسابي"]].map(x=>btn("tab:"+x[0],x[1],tab==x[0])).join("")}</nav>`}
 async function tick(k,one){const t=one?{rows:rows.filter(r=>r.id==k)}:tasks().find(t=>t.k==k),v=one?!done[k]:!t.done,at=new Date().toISOString(),p=get(key("pending"),{});
 t.rows.forEach(r=>{done[r.id]=v;doneAt[r.id]=v?at:null;p[r.id]={user_id:user.id,content_id:r.id,status:v?"completed":"not_started",completed_at:v?at:null,updated_at:at}});
@@ -168,7 +199,7 @@ try{await flush();note=""}catch(e){note="حُفظ على الجهاز وسيُز
 document.onclick=async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,i=a.indexOf(":"),c=i<0?a:a.slice(0,i),v=a.slice(i+1);
 if(c=="say")return say(v);
 if(c=="voice"||c=="rate"){put(c=="rate"?"wirdDev:rate":"wirdDev:voice:"+code(),c=="rate"?+v:v);say(lang=="en"?"Hello, how are you today?":"Bonjour, comment allez-vous ?");return render()}
-if(c=="quiz")return quizAct(v);if(c=="lang")quiz=null;if(c=="check")return check();if(c=="grade")return grade(v=="1");if(c=="tick")return tick(v);if(c=="one")return tick(v,true);
+if(c=="quiz")return quizAct(v);if(c=="lang")quiz=null;if(c=="speak")return speak("typed","mic",check);if(c=="rmic")return speak("t"+v,"m"+v);if(c=="rchk")return recite(v);if(c=="listen")return listen();if(c=="stop")return stopListen();if(c=="ex"){const[id,...x]=v.split(":");picked[id]=x.join(":");return render()}if(c=="size"){put("wirdDev:size",v);size()}if(c=="check")return check();if(c=="grade")return grade(v=="1");if(c=="tick")return tick(v);if(c=="one")return tick(v,true);
 if(c=="lang"){lang=v;put(key("lang"),v);q=null;return load()}
 if(c=="retry")return load();
 if(c=="out"){try{await flush()}catch(e){}await sb.auth.signOut({scope:"local"});return}
@@ -178,7 +209,8 @@ const msg=t=>$("authMsg").textContent=t,here=location.origin+location.pathname;
 function session(s){const u=s?.user||null;$("authGate").style.display=u?"none":"flex";if(u?.id==user?.id)return;seq++;user=u;rows=[];done={};rev={};doneAt={};quiz=null;tab="plan";q=null;note="";lang=u?get(key("lang"),null):null;u?load():render()}
 async function auth(f){msg("جارٍ التنفيذ…");try{msg(await f())}catch(e){msg("تعذر إكمال العملية: "+e.message)}}
 const creds=()=>({email:$("authEmail").value.trim(),password:$("authPassword").value});
-const theme=get("wirdDev:theme",null);if(theme)document.documentElement.dataset.theme=theme;
+function size(){const h=document.documentElement.style;if(h)h.fontSize=get("wirdDev:size","100%")}
+size();const theme=get("wirdDev:theme",null);if(theme)document.documentElement.dataset.theme=theme;
 if(!sb)msg("تعذر تحميل خدمة الدخول. تأكد من الإنترنت ثم حدّث الصفحة.");else{
 $("signIn").onclick=()=>auth(async()=>{ok(await sb.auth.signInWithPassword(creds()));return""});
 $("signUp").onclick=()=>auth(async()=>{ok(await sb.auth.signUp({...creds(),options:{emailRedirectTo:here}}));return"تحقق من بريدك الإلكتروني لتأكيد الحساب."});
