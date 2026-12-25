@@ -55,6 +55,7 @@ nav em{font-style:normal;background:var(--w);color:var(--bg);border-radius:9px;p
 body{font-size:.94rem}
 *:has(>.recite[open])>.f{display:none}
 .f2{text-align:left}mark{background:var(--w);color:var(--bg);border-radius:4px;padding:0 3px}
+input{width:100%;box-sizing:border-box;font:inherit;margin:4px 0;padding:8px;border-radius:10px;border:1px solid var(--l);background:var(--bg);color:var(--ink)}
 </style></head><body><main id="m"></main>
 <div id="authGate"><div class="panel"><h1>ورد اللغة</h1><p>سجّل الدخول أو أنشئ حساباً للمتابعة.</p><input id="authEmail" type="email" autocomplete="email" placeholder="البريد الإلكتروني"><input id="authPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور"><button id="signIn">تسجيل الدخول</button><button id="signUp">إنشاء حساب جديد</button><button id="googleSignIn">المتابعة باستخدام Google</button><button id="reset">نسيت كلمة المرور</button><p id="authMsg"></p></div></div>
 <script>
@@ -73,7 +74,22 @@ const ok=r=>{if(r.error)throw r.error;return r.data};
 let rev={},doneAt={};
 const iso=n=>new Date(n*864e5).toISOString().slice(0,10);
 const localDay=t=>{const d=new Date(t);return Math.floor((d-d.getTimezoneOffset()*6e4)/864e5)};
-async function flush(){await flushProgress();if(!user)return;const k=key("revpending"),list=Object.values(get(k,{}));if(!list.length)return;
+let words=[],wordNote="";
+const IV=[1,3,7,30,30];
+function useWords(list){words=list.map(w=>{const id="w:"+w.id,made=localDay(w.created_at),last=dayNum(w.due_on)-IV[w.box];
+rev[id]={box:w.box,due_on:w.due_on,updated_at:w.box==0&&last<=made?null:iso(last)+"T12:00:00Z"};
+return{id,content_type:"word",body:w.word,translation:w.meaning,extra:w.sentence}})}
+async function loadWords(){if(!lang)return;const l=lang,k=key("words"+l);try{await flushWords();const r=ok(await sb.from("user_words").select("id,word,meaning,sentence,box,due_on,created_at").eq("language_code",l).order("created_at"));put(k,r)}catch(e){}
+if(user&&l==lang){useWords(get(k,[]));render()}}
+async function flushWords(){const k=key("wordpending");for(const[id,x]of Object.entries(get(k,{}))){ok(await sb.from("user_words").update(x).eq("id",id));const now=get(k,{});delete now[id];put(k,now)}}
+async function addWord(){const f=n=>$(n).value.trim(),word=f("wword"),meaning=f("wmean");if(!word||!meaning){wordNote="اكتب الكلمة ومعناها.";return render()}
+try{ok(await sb.from("user_words").insert({user_id:user.id,language_code:lang,word,meaning,sentence:f("wsent")||null,due_on:iso(dayNum(todayStr())+1)}));wordNote="أضيفت ✓ ستظهر في المراجعة غداً."}
+catch(e){wordNote="تعذر الحفظ. تأكد من الإنترنت.";return void($("wnote").textContent=wordNote)}await loadWords()}
+async function delWord(id){if(!confirm("حذف هذه الكلمة؟"))return;try{ok(await sb.from("user_words").delete().eq("id",id.slice(2)));wordNote=""}catch(e){wordNote="تعذر الحذف. تأكد من الإنترنت."}await loadWords()}
+const wordsBox=()=>`<section><h3>📒 كلماتي</h3><p>اختر كلمة من معجم ${lang=="en"?"Cambridge":"Larousse"}، وأضف معناها، وجملة من عندك إن أردت.</p>
+<input id="wword" dir="ltr" placeholder="الكلمة"><input id="wmean" placeholder="معناها بالعربية"><input id="wsent" dir="ltr" placeholder="جملة (اختياري)">${btn("wadd","أضف")}<p id="wnote">${wordNote}</p>
+${words.length?fold("words",`كلماتك (${words.length})`,words.map(w=>line(w)+(w.extra?`<p dir="ltr" class="f">${esc(w.extra)}</p>`:"")+btn("wdel:"+w.id,"حذف")).join("")):""}</section>`;
+async function flush(){await flushProgress();if(!user)return;await flushWords();const k=key("revpending"),list=Object.values(get(k,{}));if(!list.length)return;
 ok(await sb.from("review_state").upsert(list,{onConflict:"user_id,content_id"}));
 const now=get(k,{});list.forEach(x=>{if(now[x.content_id]?.updated_at==x.updated_at)delete now[x.content_id]});put(k,now)}
 async function flushProgress(){if(!user)return;const k=key("pending"),p=get(k,{}),list=Object.values(p);if(!list.length)return;
@@ -146,18 +162,19 @@ const wk=k=>{const r=all.filter(t=>t.w==week&&t.type==k).flatMap(t=>t.rows);retu
 h+=`<section><h3>📊 تقرير الأسبوع ${week}</h3><p>النصوص: ${wk("text")}<br>الجمل: ${wk("sentence")}<br>البودكاست: ${wk("listening")}<br>راجعت اليوم: ${reviewedToday()}</p><small>المجموع منذ البداية في الأسفل</small></section>`;
 h+=`<div class="week">${names.map((d,i)=>`<div class="${i==(now+3)%7?"now":""}">${d}<b>${["📖","💬🎧","📖","💬🎧","💬","📖","💬🎧"][i]}</b></div>`).join("")}</div><div class="stats"><div><b>${n("text")}</b>نصوص</div><div><b>${n("sentence")}</b>جمل</div><div><b>${n("listening")}</b>بودكاست</div></div>`;
 return h}
-const learned=()=>rows.filter(r=>done[r.id]&&(r.content_type=="text"||r.content_type=="sentence"));
+const learned=()=>rows.filter(r=>done[r.id]&&(r.content_type=="text"||r.content_type=="sentence")).concat(words);
 const dueOn=r=>rev[r.id]?dayNum(rev[r.id].due_on):localDay(doneAt[r.id]||Date.now())+1;
 const allDue=()=>learned().filter(r=>dueOn(r)<=dayNum(todayStr())).sort((a,b)=>dueOn(a)-dueOn(b));
-const reviewedToday=()=>rows.filter(r=>rev[r.id]?.updated_at&&localDay(rev[r.id].updated_at)==dayNum(todayStr())).length;
+const reviewedToday=()=>rows.concat(words).filter(r=>rev[r.id]?.updated_at&&localDay(rev[r.id].updated_at)==dayNum(todayStr())).length;
 const dueList=()=>allDue().slice(0,Math.max(0,10-reviewedToday()));
 function review(){const all=learned();if(!all.length)return"<section>أنجز درساً أولاً ثم عد للمراجعة.</section>";
 const due=dueList();if(!due.length){q=null;return`<section><h3>أنهيت مراجعات اليوم ✓</h3><p>${allDue().length?`بقي ${allDue().length} لغدٍ.`:`المراجعة القادمة: ${iso(Math.min(...all.map(dueOn)))}`}</p></section>`}
 if(!q||q.r.id!=due[0].id)q={r:due[0]};
-return`<section><p>المستحق اليوم: ${due.length}</p><p>قلها بلغة التعلم من حفظك:</p><p>${esc(q.r.translation)}</p>${q.show?(q.typed?`<p dir="auto">إجابتك: ${esc(q.typed)}</p><p><b>${q.res}</b></p>`:"")+line(q.r)+btn("grade:1","تذكرتها")+btn("grade:0","نسيتها"):`<textarea id="typed" rows="2" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="قلها أو اكتبها من حفظك"></textarea><br>${btn("speak","🎤 تكلّم")}${btn("check","تحقق")}${btn("show","أظهر الإجابة")}<p id="mic"></p>`}</section>`}
+return`<section><p>المستحق اليوم: ${due.length}</p><p>قلها بلغة التعلم من حفظك:</p><p>${esc(q.r.translation)}</p>${q.show&&q.r.extra?`<p dir="ltr" class="f">${esc(q.r.extra)}</p>`:""}${q.show?(q.typed?`<p dir="auto">إجابتك: ${esc(q.typed)}</p><p><b>${q.res}</b></p>`:"")+line(q.r)+btn("grade:1","تذكرتها")+btn("grade:0","نسيتها"):`<textarea id="typed" rows="2" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="قلها أو اكتبها من حفظك"></textarea><br>${btn("speak","🎤 تكلّم")}${btn("check","تحقق")}${btn("show","أظهر الإجابة")}<p id="mic"></p>`}</section>`}
 async function grade(yes){if(!q)return;const id=q.r.id,box=yes?Math.min((rev[id]?.box||0)+1,4):0;
 const row={user_id:user.id,content_id:id,box,due_on:iso(dayNum(todayStr())+[1,3,7,30,30][box]),updated_at:new Date().toISOString()};
-rev[id]=row;q=null;const k=key("revpending"),p=get(k,{});p[id]=row;put(k,p);const s=get(key(lang),null);if(s){s.rev=rev;put(key(lang),s)}render();
+rev[id]=row;q=null;const word=id.startsWith("w:"),k=key(word?"wordpending":"revpending"),p=get(k,{});p[word?id.slice(2):id]=word?{box,due_on:row.due_on}:row;put(k,p);
+if(word){const c=get(key("words"+lang),[]),w=c.find(x=>"w:"+x.id==id);if(w){w.box=box;w.due_on=row.due_on;put(key("words"+lang),c)}}const s=get(key(lang),null);if(s){s.rev=rev;put(key(lang),s)}render();
 try{await flush();note=""}catch(e){note="حُفظ على الجهاز وسيُزامن عند عودة الاتصال."}render()}
 let quiz=null;
 const mix=a=>a.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
@@ -190,7 +207,7 @@ function render(){const m=$("m");if(!user){m.innerHTML="";return}
 if(!lang){m.innerHTML=`<h1>ورد اللغة</h1><p>ماذا تريد أن تتعلم؟</p>${btn("lang:en","الإنجليزية")}${btn("lang:fr","الفرنسية")}`;return}
 const waiting=Object.keys(get(key("pending"),{})).length;
 m.innerHTML=`<header><h1>ورد اللغة</h1>${btn("lang:"+(lang=="en"?"fr":"en"),lang=="en"?"الإنجليزية ⇄":"الفرنسية ⇄")}</header>${note?`<p class="w">${note}</p>${btn("retry","إعادة المحاولة")}`:""}${waiting?`<p class="w">${waiting} تغيير بانتظار المزامنة</p>`:""}
-${tab=="plan"?plan():tab=="review"?reviewTab()+(quiz?"":extras()):tab=="grammar"||tab=="writing"?lessons(tab):`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section><section><h3>⏰ تذكير يومي (8 مساءً)</h3><a class="b" download="ward.ics" href="${reminder()}">أضف إلى التقويم</a></section><section><h3>حجم الخط</h3>${[["87%","صغير"],["100%","عادي"],["118%","كبير"]].map(x=>btn("size:"+x[0],x[1],get("wirdDev:size","100%")==x[0])).join("")}</section>${voicePanel()}`}
+${tab=="plan"?plan():tab=="review"?reviewTab()+(quiz?"":wordsBox()+extras()):tab=="grammar"||tab=="writing"?lessons(tab):`<section><p dir="ltr">${esc(user.email)}</p>${btn("theme","الوضع الليلي / النهاري")}${btn("out","تسجيل الخروج")}</section><section><h3>⏰ تذكير يومي (8 مساءً)</h3><a class="b" download="ward.ics" href="${reminder()}">أضف إلى التقويم</a></section><section><h3>حجم الخط</h3>${[["87%","صغير"],["100%","عادي"],["118%","كبير"]].map(x=>btn("size:"+x[0],x[1],get("wirdDev:size","100%")==x[0])).join("")}</section>${voicePanel()}`}
 <nav>${[["plan","<i>🏠</i>اليوم"],["grammar","<i>🧩</i>القواعد"],["writing","<i>✍️</i>الكتابة"],["review",`<i>🔁</i>المراجعة${dueList().length?`<em>${dueList().length}</em>`:""}`],["me","<i>👤</i>حسابي"]].map(x=>btn("tab:"+x[0],x[1],tab==x[0])).join("")}</nav>`}
 async function tick(k,one){const t=one?{rows:rows.filter(r=>r.id==k)}:tasks().find(t=>t.k==k),v=one?!done[k]:!t.done,at=new Date().toISOString(),p=get(key("pending"),{});
 t.rows.forEach(r=>{done[r.id]=v;doneAt[r.id]=v?at:null;p[r.id]={user_id:user.id,content_id:r.id,status:v?"completed":"not_started",completed_at:v?at:null,updated_at:at}});
@@ -199,14 +216,14 @@ try{await flush();note=""}catch(e){note="حُفظ على الجهاز وسيُز
 document.onclick=async e=>{const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,i=a.indexOf(":"),c=i<0?a:a.slice(0,i),v=a.slice(i+1);
 if(c=="say")return say(v);
 if(c=="voice"||c=="rate"){put(c=="rate"?"wirdDev:rate":"wirdDev:voice:"+code(),c=="rate"?+v:v);say(lang=="en"?"Hello, how are you today?":"Bonjour, comment allez-vous ?");return render()}
-if(c=="quiz")return quizAct(v);if(c=="lang")quiz=null;if(c=="speak")return speak("typed","mic",check);if(c=="rmic")return speak("t"+v,"m"+v);if(c=="rchk")return recite(v);if(c=="listen")return listen();if(c=="stop")return stopListen();if(c=="ex"){const[id,...x]=v.split(":");picked[id]=x.join(":");return render()}if(c=="size"){put("wirdDev:size",v);size()}if(c=="check")return check();if(c=="grade")return grade(v=="1");if(c=="tick")return tick(v);if(c=="one")return tick(v,true);
-if(c=="lang"){lang=v;put(key("lang"),v);q=null;return load()}
+if(c=="quiz")return quizAct(v);if(c=="lang")quiz=null;if(c=="speak")return speak("typed","mic",check);if(c=="rmic")return speak("t"+v,"m"+v);if(c=="wadd")return addWord();if(c=="wdel")return delWord(v);if(c=="rchk")return recite(v);if(c=="listen")return listen();if(c=="stop")return stopListen();if(c=="ex"){const[id,...x]=v.split(":");picked[id]=x.join(":");return render()}if(c=="size"){put("wirdDev:size",v);size()}if(c=="check")return check();if(c=="grade")return grade(v=="1");if(c=="tick")return tick(v);if(c=="one")return tick(v,true);
+if(c=="lang"){lang=v;put(key("lang"),v);q=null;q=null;words=[];wordNote="";await load();return loadWords()}
 if(c=="retry")return load();
 if(c=="out"){try{await flush()}catch(e){}await sb.auth.signOut({scope:"local"});return}
 if(c=="theme"){const r=document.documentElement,dark=(r.dataset.theme||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light"))=="dark";r.dataset.theme=dark?"light":"dark";put("wirdDev:theme",r.dataset.theme)}
 if(c=="tab")tab=v;if(c=="show")q.show=true;if(c=="next")q=null;render()};
 const msg=t=>$("authMsg").textContent=t,here=location.origin+location.pathname;
-function session(s){const u=s?.user||null;$("authGate").style.display=u?"none":"flex";if(u?.id==user?.id)return;seq++;user=u;rows=[];done={};rev={};doneAt={};quiz=null;tab="plan";q=null;note="";lang=u?get(key("lang"),null):null;u?load():render()}
+function session(s){const u=s?.user||null;$("authGate").style.display=u?"none":"flex";if(u?.id==user?.id)return;seq++;user=u;rows=[];done={};rev={};doneAt={};quiz=null;tab="plan";q=null;note="";lang=u?get(key("lang"),null):null;words=[];wordNote="";u?load().then(loadWords):render()}
 async function auth(f){msg("جارٍ التنفيذ…");try{msg(await f())}catch(e){msg("تعذر إكمال العملية: "+e.message)}}
 const creds=()=>({email:$("authEmail").value.trim(),password:$("authPassword").value});
 function size(){const h=document.documentElement.style;if(h)h.fontSize=get("wirdDev:size","100%")}
