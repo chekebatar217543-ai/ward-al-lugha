@@ -89,6 +89,7 @@ async function delWord(id){if(!confirm("حذف هذه الكلمة؟"))return;tr
 const wordsBox=()=>`<section><h3>📒 كلماتي</h3><p>اختر كلمة من معجم ${lang=="en"?"Cambridge":"Larousse"}، وأضف معناها، وجملة من عندك إن أردت.</p>
 <input id="wword" dir="ltr" placeholder="الكلمة"><input id="wmean" placeholder="معناها بالعربية"><input id="wsent" dir="ltr" placeholder="جملة (اختياري)">${btn("wadd","أضف")}<p id="wnote">${wordNote}</p>
 ${words.length?fold("words",`كلماتك (${words.length})`,words.map(w=>line(w)+(w.extra?`<p dir="ltr" class="f">${esc(w.extra)}</p>`:"")+btn("wdel:"+w.id,"حذف")).join("")):""}</section>`;
+async function allRows(make){const out=[];for(let i=0;;i+=1000){const part=ok(await make().order("content_id").range(i,i+999));out.push(...part);if(part.length<1000)return out}}
 async function flush(){await flushProgress();if(!user)return;await flushWords();const k=key("revpending"),list=Object.values(get(k,{}));if(!list.length)return;
 ok(await sb.from("review_state").upsert(list,{onConflict:"user_id,content_id"}));
 const now=get(k,{});list.forEach(x=>{if(now[x.content_id]?.updated_at==x.updated_at)delete now[x.content_id]});put(k,now)}
@@ -100,8 +101,8 @@ try{await flush();
 let u=ok(await sb.from("user_languages").select("started_at").eq("user_id",user.id).eq("language_code",l).maybeSingle());
 if(!u)u=ok(await sb.from("user_languages").upsert({user_id:user.id,language_code:l,started_at:todayStr()},{onConflict:"user_id,language_code"}).select("started_at").single());
 const c=ok(await sb.from("learning_content").select("*").eq("language_code",l).eq("is_published",true).order("week_number").order("day_of_week").order("sort_order"));
-const p=ok(await sb.from("user_content_progress").select("content_id,status,completed_at").eq("user_id",user.id));
-let rv=get(key(l),{}).rev||{};try{const r=ok(await sb.from("review_state").select("content_id,box,due_on,updated_at").eq("user_id",user.id));rv={};r.forEach(x=>rv[x.content_id]={box:x.box,due_on:x.due_on,updated_at:x.updated_at})}catch(e){}
+const p=await allRows(()=>sb.from("user_content_progress").select("content_id,status,completed_at").eq("user_id",user.id));
+let rv=get(key(l),{}).rev||{};try{const r=await allRows(()=>sb.from("review_state").select("content_id,box,due_on,updated_at").eq("user_id",user.id));rv={};r.forEach(x=>rv[x.content_id]={box:x.box,due_on:x.due_on,updated_at:x.updated_at})}catch(e){}
 if(my!=seq)return;const d={},at={};p.forEach(x=>{d[x.content_id]=x.status=="completed";at[x.content_id]=x.completed_at});
 put(key(l),{rows:c,done:d,start:u.started_at,rev:rv,at});note=""}
 catch(e){if(my!=seq)return;note="تعذر الاتصال. تظهر آخر نسخة محفوظة على هذا الجهاز."}
