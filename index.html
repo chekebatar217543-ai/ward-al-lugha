@@ -236,14 +236,16 @@ if(c=="tab")tab=v;if(c=="show")q.show=true;if(c=="next")q=null;render()};
 const msg=t=>$("authMsg").textContent=t,here=location.origin+location.pathname;
 function session(s){const u=s?.user||null;$("authGate").style.display=u?"none":"flex";if(u?.id==user?.id)return;seq++;user=u;rows=[];done={};rev={};doneAt={};quiz=null;tab="plan";q=null;note="";lang=u?get(key("lang"),null):null;words=[];wordNote="";u?load().then(loadWords):render()}
 async function auth(f){msg("جارٍ التنفيذ…");try{msg(await f())}catch(e){msg("تعذر إكمال العملية: "+e.message)}}
-const creds=()=>({email:$("authEmail").value.trim(),password:$("authPassword").value});
+const creds=(noPass)=>{const email=$("authEmail").value.trim(),password=$("authPassword").value;
+if(!/^\S+@\S+\.\S+$/.test(email))throw new Error("اكتب بريدك الإلكتروني بشكل صحيح أولاً.");
+if(!noPass&&password.length<6)throw new Error("اكتب كلمة مرور من 6 أحرف على الأقل.");return{email,password}};
 function size(){const h=document.documentElement.style;if(h)h.fontSize=get("wirdDev:size","100%")}
 size();const theme=get("wirdDev:theme",null);if(theme)document.documentElement.dataset.theme=theme;
 if(!sb)msg("تعذر تحميل خدمة الدخول. تأكد من الإنترنت ثم حدّث الصفحة.");else{
 $("signIn").onclick=()=>auth(async()=>{ok(await sb.auth.signInWithPassword(creds()));return""});
 $("signUp").onclick=()=>auth(async()=>{ok(await sb.auth.signUp({...creds(),options:{emailRedirectTo:here}}));return"تحقق من بريدك الإلكتروني لتأكيد الحساب."});
 $("googleSignIn").onclick=()=>auth(async()=>{ok(await sb.auth.signInWithOAuth({provider:"google",options:{redirectTo:here}}));return""});
-$("reset").onclick=()=>auth(async()=>{ok(await sb.auth.resetPasswordForEmail(creds().email,{redirectTo:here}));return"أرسلنا رابط الاستعادة إلى بريدك."});
+$("reset").onclick=()=>auth(async()=>{ok(await sb.auth.resetPasswordForEmail(creds(true).email,{redirectTo:here}));return"أرسلنا رابط الاستعادة إلى بريدك."});
 sb.auth.onAuthStateChange((ev,s)=>setTimeout(async()=>{session(s);if(ev=="PASSWORD_RECOVERY"){const p=prompt("اكتب كلمة المرور الجديدة");if(p){const r=await sb.auth.updateUser({password:p});alert(r.error?r.error.message:"تم تغيير كلمة المرور")}}},0));
 addEventListener("online",()=>user&&load())}
 if(typeof navigator!="undefined"&&"serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
